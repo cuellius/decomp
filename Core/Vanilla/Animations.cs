@@ -1,78 +1,121 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
-using DWORD = System.UInt32;
+using Decomp.Core.IO;
 
-namespace Decomp.Core.Vanilla
+namespace Decomp.Core.Vanilla;
+
+public static class Animations
 {
-    public static class Animations
+    public static IReadOnlyList<byte[]> GetIdFromFile(string fileName)
     {
-        public static string[] GetIdFromFile(string strFileName)
+        if (!File.Exists(fileName))
+            return [];
+
+        using var reader = new TokenizingFileReader(fileName);
+        var count = reader.ReadInt32();
+
+        var animations = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            var fId = new StreamReader(strFileName);
-            int n = Convert.ToInt32(fId.ReadLine(), CultureInfo.GetCultureInfo("en-US"));
-            var aAnimations = new string[n];
-            for (int i = 0; i < n; i++)
+            if (!reader.ReadLexem(out animations[i]))
+                break;
+
+            reader.SkipLexem(); // animFlags
+
+            var sequencesCount = reader.ReadInt32();
+            for (var s = 0; s < sequencesCount; s++)
             {
-                var animation = fId.ReadLine();
-                if (animation == null)
-                    continue;
-
-                aAnimations[i] = animation.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[0];
-
-                int j = Convert.ToInt32(animation.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[2], CultureInfo.GetCultureInfo("en-US"));
-                while (j != 0)
-                {
-                    fId.ReadLine();
-                    j--;
-                }
+                // skip 10 lexems: duration, name, begin, end, flags, dd[0..4]
+                for (var k = 0; k < 10; k++)
+                    reader.SkipLexem();
             }
-            fId.Close();
-
-            return aAnimations;
         }
 
-        public static void Decompile()
-        {
-            var fActions = new Text(Path.Combine(Common.InputPath, "actions.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_animations.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Animations);
-            var iActions = fActions.GetInt();
-            for (int a = 0; a < iActions; a++)
-            {
-                var strAnimId = fActions.GetWord();
-                var dwAnimFlags = fActions.GetDWord();
-                fSource.WriteLine("  [\"{0}\", {1},", strAnimId, Core.Animations.DecompileFlags(dwAnimFlags));
-                var iAnimSequences = fActions.GetInt();
-                for (int s = 0; s < iAnimSequences; s++)
-                {
-                    var dDuration = fActions.GetDouble();
-                    var strName = fActions.GetWord();
-                    fSource.Write("    [{0}, \"{1}\",", dDuration.ToString(CultureInfo.GetCultureInfo("en-US")), strName);
-                    int iBeginFrame = fActions.GetInt(), iEndingFrame = fActions.GetInt();
-                    var dwSequenceFlags = fActions.GetDWord();
-
-                    var dd = new string[5]; //NOTE: Type string for non-english version of windows
-                    var bZeroes = true;
-                    for (int d = 0; d < 5; d++)
-                    {
-                        dd[d] = fActions.GetDouble().ToString(CultureInfo.GetCultureInfo("en-US"));
-                        if (dd[d] != "0") bZeroes = false;
-                    }
-                    if (bZeroes)
-                        fSource.Write(" {0}, {1}, {2}],\r\n", iBeginFrame, iEndingFrame, Core.Animations.DecompileSequenceFlags(dwSequenceFlags));
-                    else
-                        fSource.Write(" {0}, {1}, {2}, {3}, ({4}, {5}, {6}), {7}],\r\n", iBeginFrame, iEndingFrame,
-                                Core.Animations.DecompileSequenceFlags(dwSequenceFlags), Core.Animations.DecompilePack((DWORD)Convert.ToDouble(dd[0], CultureInfo.GetCultureInfo("en-US"))), dd[1], dd[2], dd[3], dd[4]);
-                }
-                fSource.WriteLine("  ],");
-            }
-            fSource.Write("]");
-            fSource.Close();
-            fActions.Close();
-
-            Common.GenerateId("ID_animations.py", Common.Animations, "anim");
-        }
+        return animations;
     }
+
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("actions.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_animations.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Animations);
+
+        var count = reader.ReadInt32();
+        var animations = new byte[count][];
+        Span<double> dd = stackalloc double[5];
+
+        for (var a = 0; a < count; a++)
+        {
+            if (!reader.ReadLexem(out animations[a]))
+                break;
+
+            var animFlags = reader.ReadUInt32();
+
+            writer.Write("  [\""u8);
+            writer.Write(animations[a]);
+            writer.Write("\", "u8);
+            Core.Animations.WriteFlags(writer, animFlags);
+            writer.WriteLine(","u8);
+
+            var sequencesCount = reader.ReadInt32();
+            for (var s = 0; s < sequencesCount; s++)
+            {
+                var duration = reader.ReadDouble();
+                reader.ReadLexem(out ReadOnlySpan<byte> seqName);
+                var beginFrame = reader.ReadInt32();
+                var endingFrame = reader.ReadInt32();
+                var seqFlags = reader.ReadUInt32();
+
+                writer.Write("    ["u8);
+                writer.Write(duration);
+                writer.Write(", \""u8);
+                writer.Write(seqName);
+                writer.Write("\", "u8);
+                writer.Write(beginFrame);
+                writer.Write(", "u8);
+                writer.Write(endingFrame);
+                writer.Write(", "u8);
+                Core.Animations.WriteSequenceFlags(writer, seqFlags);
+
+                var allZeroes = true;
+                for (var d = 0; d < 5; d++)
+                {
+                    dd[d] = reader.ReadDouble();
+                    if ((BitConverter.DoubleToInt64Bits(dd[d]) & long.MaxValue) != 0)
+                        allZeroes = false;
+                }
+
+                if (!allZeroes)
+                {
+                    writer.Write(", "u8);
+                    Core.Animations.WritePack(writer, (uint)dd[0]);
+                    writer.Write(", ("u8);
+                    writer.Write(dd[1]);
+                    writer.Write(", "u8);
+                    writer.Write(dd[2]);
+                    writer.Write(", "u8);
+                    writer.Write(dd[3]);
+                    writer.Write("), "u8);
+                    writer.Write(dd[4]);
+                }
+
+                writer.WriteLine("],"u8);
+            }
+
+            writer.WriteLine("  ],"u8);
+        }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_animations.py", animations, "anim"u8);
+        return animations;
+    }
+
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
 }

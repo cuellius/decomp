@@ -1,27 +1,67 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
+using Decomp.Core.IO;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class QuickStrings
 {
-    public static class QuickStrings
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("quick_strings.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        var count = reader.ReadInt32();
+
+        var quickStrings = new byte[count][];
+
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "quick_strings.txt"))) return Array.Empty<string>();
+            if (!reader.SkipLexem() || // skip "qstr_..."
+                !reader.ReadLexem(out ReadOnlySpan<byte> rawText))
+                break;
 
-            var fId = new Win32FileReader(Path.Combine(Common.InputPath, "quick_strings.txt"));
-            int n = Convert.ToInt32(fId.ReadLine(), CultureInfo.GetCultureInfo("en-US"));
-            var aQuickStrings = new string[n];
-            for (int i = 0; i < n; i++)
+            if (rawText.IsEmpty)
             {
-                var str = fId.ReadLine();
-                if (str != null)
-                    aQuickStrings[i] = str.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[1].Replace('_', ' ');
+                quickStrings[i] = [];
+                continue;
             }
-            fId.Close();
 
-            return aQuickStrings;
+            var quoteCount = rawText.Count((byte)'"');
+            var result = GC.AllocateUninitializedArray<byte>(rawText.Length + quoteCount);
+
+            if (quoteCount == 0)
+            {
+                rawText.CopyTo(result);
+                result.AsSpan().Replace((byte)'_', (byte)' '); // SIMD-accelerated replacement without quotes
+            }
+            else
+            {
+                var pos = 0;
+                foreach (var b in rawText)
+                {
+                    switch (b)
+                    {
+                        case (byte)'_':
+                            result[pos++] = (byte)' ';
+                            break;
+                        case (byte)'"':
+                            result[pos++] = (byte)'\\';
+                            result[pos++] = (byte)'"';
+                            break;
+                        default:
+                            result[pos++] = b;
+                            break;
+                    }
+                }
+            }
+
+            quickStrings[i] = result;
         }
+
+        return quickStrings;
     }
 }

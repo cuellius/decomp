@@ -1,95 +1,138 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
+using Decomp.Core.IO;
+using Decomp.Core.Operators;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class Presentations
 {
-    public static class Presentations
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("presentations.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        reader.SkipLine(); // "presentationsfile version 1"
+        var count = reader.ReadInt32();
+
+        var presentations = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "presentations.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
 
-            var fId = new Text(Path.Combine(Common.InputPath, "presentations.txt"));
-            fId.GetString();
-            int n = fId.GetInt();
-            var aPresentations = new string[n];
-            for (int i = 0; i < n; i++)
+            var idSpan = rawId.Length > 6 ? rawId[6..] : rawId; // cut "prsnt_"
+            presentations[i] = idSpan.ToArray();
+
+            reader.SkipLexem(); // flags
+            reader.SkipLexem(); // mesh
+
+            var eventsCount = reader.ReadInt32();
+            while (eventsCount > 0)
             {
-                aPresentations[i] = fId.GetWord().Remove(0, 6);
-                fId.GetWord();
-                fId.GetWord();
+                reader.SkipLexem(); // interval
 
-                var iEvents = fId.GetInt();
-
-                while (iEvents != 0)
+                var recordsCount = reader.ReadInt32();
+                for (var r = 0; r < recordsCount; r++)
                 {
-                    fId.GetWord();
-
-                    int iRecords = fId.GetInt();
-                    if (iRecords != 0)
-                    {
-                        for (int r = 0; r < iRecords; r++)
-                        {
-                            fId.GetWord();
-                            int iParams = fId.GetInt();
-                            for (int p = 0; p < iParams; p++) fId.GetWord();
-                        }
-                    }
-                    iEvents--;
+                    reader.SkipLexem(); // opcode
+                    var paramsCount = reader.ReadInt32();
+                    for (var p = 0; p < paramsCount; p++)
+                        reader.SkipLexem();
                 }
-            }
-            fId.Close();
 
-            return aPresentations;
+                eventsCount--;
+            }
         }
 
-        public static string DecompileFlags(int iFlag) => iFlag switch
+        return presentations;
+    }
+
+    public static void WriteFlags(Utf8FileWriter writer, int flag)
+    {
+        switch (flag)
         {
-            3 => "prsntf_read_only|prsntf_manual_end_only",
-            2 => "prsntf_manual_end_only",
-            1 => "prsntf_read_only",
-            _ => iFlag.ToString(CultureInfo.GetCultureInfo("en-US"))
-        };
-
-        public static void Decompile()
-        {
-            var fPresentations = new Text(Path.Combine(Common.InputPath, "presentations.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_presentations.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Presentations);
-            fPresentations.GetString();
-            int iPresentations = fPresentations.GetInt();
-            for (int i = 0; i < iPresentations; i++)
-            {
-                fSource.Write("  (\"{0}\"", fPresentations.GetWord().Remove(0, 6));
-
-                int iFlag = fPresentations.GetInt();
-                fSource.Write(", {0}", DecompileFlags(iFlag));
-
-                int iMesh = fPresentations.GetInt();
-                if (iMesh >= 0 && iMesh < Common.Meshes.Count)
-                    fSource.Write(", mesh_{0}", Common.Meshes[iMesh]);
-                else
-                    fSource.Write(", {0}", iMesh);
-                fSource.Write(",\r\n  [\r\n");
-
-                int iTriggers = fPresentations.GetInt();
-                for (int t = 0; t < iTriggers; t++)
-                {
-                    var dInterval = fPresentations.GetDouble();
-                    fSource.Write("    ({0},\r\n    [\r\n", Common.GetTriggerParam(dInterval));
-                    int iRecords = fPresentations.GetInt();
-                    if (iRecords != 0) Common.PrintStatement(ref fPresentations, ref fSource, iRecords, "      ");
-                    fSource.Write("    ]),\r\n");
-                }
-                fSource.Write("  ]),\r\n\r\n");
-            }
-            fSource.Write("]");
-            fSource.Close();
-            fPresentations.Close();
-
-            Common.GenerateId("ID_presentations.py", Common.Presentations, "prsnt");
+            case 3:
+                writer.Write("prsntf_read_only|prsntf_manual_end_only"u8);
+                break;
+            case 2:
+                writer.Write("prsntf_manual_end_only"u8);
+                break;
+            case 1:
+                writer.Write("prsntf_read_only"u8);
+                break;
+            default:
+                writer.Write(flag);
+                break;
         }
+    }
+
+    public static void Decompile(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("presentations.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_presentations.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Presentations);
+
+        reader.SkipLine(); // "presentationsfile version 1"
+        var count = reader.ReadInt32();
+        var meshesList = ctx.Meshes;
+
+        for (var i = 0; i < count; i++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
+
+            var idSpan = rawId.Length > 6 ? rawId[6..] : rawId;
+
+            writer.Write("  (\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", "u8);
+
+            var flag = reader.ReadInt32();
+            WriteFlags(writer, flag);
+
+            var meshIdx = reader.ReadInt32();
+            writer.Write(", "u8);
+            if ((uint)meshIdx < (uint)meshesList.Count)
+            {
+                writer.Write("mesh_"u8);
+                writer.Write(meshesList[meshIdx]);
+            }
+            else
+            {
+                writer.Write(meshIdx);
+            }
+
+            writer.Write(",\n  [\n"u8);
+
+            var triggersCount = reader.ReadInt32();
+            for (var t = 0; t < triggersCount; t++)
+            {
+                var interval = reader.ReadDouble();
+                writer.Write("    ("u8);
+                ctx.WriteTriggerParam(writer, interval);
+                writer.Write(",\n    [\n"u8);
+
+                var recordsCount = reader.ReadInt32();
+                if (recordsCount != 0)
+                    ctx.PrintStatement(reader, writer, recordsCount, "      "u8);
+
+                writer.Write("    ]),\n"u8);
+            }
+
+            writer.Write("  ]),\n\n"u8);
+        }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_presentations.py", ctx.Presentations, "prsnt"u8);
     }
 }

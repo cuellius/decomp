@@ -1,32 +1,43 @@
 ﻿using System.IO;
+using Decomp.Core.IO;
+using Decomp.Core.Operators;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class SimpleTriggers
 {
-    public static class SimpleTriggers
+    public static void Decompile(DecompilationContext ctx)
     {
-        public static void Decompile()
+        var inputPath = ctx.ResolveFullFilePath("simple_triggers.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_simple_triggers.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.SimpleTriggers);
+
+        reader.SkipLine(); // "simple_triggers_file version 1"
+        var count = reader.ReadInt32();
+
+        for (var t = 0; t < count; t++)
         {
-            var fTriggers = new Text(Path.Combine(Common.InputPath, "simple_triggers.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_simple_triggers.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.SimpleTriggers);
-            fTriggers.GetString();
-            int iSimpleTriggers = fTriggers.GetInt();
-            for (int t = 0; t < iSimpleTriggers; t++)
+            var interval = reader.ReadDouble();
+            writer.Write("  ("u8);
+            ctx.WriteTriggerParam(writer, interval);
+            writer.Write(",\n  ["u8);
+
+            var recordsCount = reader.ReadInt32();
+            if (recordsCount != 0)
             {
-                fSource.Write("  ({0},\r\n  [", Common.GetTriggerParam(fTriggers.GetDouble()));
-                int iRecords = fTriggers.GetInt();
-                if (iRecords != 0)
-                {
-                    fSource.WriteLine();
-                    Common.PrintStatement(ref fTriggers, ref fSource, iRecords, "    ");
-                    fSource.Write("  ");
-                }
-                fSource.Write("]),\r\n\r\n");
+                writer.WriteLine();
+                ctx.PrintStatement(reader, writer, recordsCount, "    "u8);
+                writer.Write("  "u8);
             }
-            fSource.Write("]");
-            fSource.Close();
-            fTriggers.Close();
+
+            writer.Write("]),\n\n"u8);
         }
+
+        writer.Write((byte)']');
     }
 }

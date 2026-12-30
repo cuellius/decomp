@@ -1,44 +1,60 @@
 ﻿using System.IO;
+using Decomp.Core.IO;
+using Decomp.Core.Operators;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class Triggers
 {
-    public static class Triggers
+    public static void Decompile(DecompilationContext ctx)
     {
-        public static string GetTriggerParam(double dblParam) => Common.GetTriggerParam(dblParam);
+        var inputPath = ctx.ResolveFullFilePath("triggers.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_triggers.py");
 
-        public static void Decompile()
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Triggers);
+
+        reader.SkipLine(); // "triggersfile version 1"
+        var count = reader.ReadInt32();
+
+        for (var t = 0; t < count; t++)
         {
-            var fTriggers = new Text(Path.Combine(Common.InputPath, "triggers.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_triggers.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Triggers);
-            fTriggers.GetString();
-            int iTriggers = fTriggers.GetInt();
-            for (int t = 0; t < iTriggers; t++)
-            {
-                double dCheckInterval = fTriggers.GetDouble(), dDelayInterval = fTriggers.GetDouble(), dReArmInterval = fTriggers.GetDouble();
-                fSource.Write("  ({0}, {1}, {2},[", GetTriggerParam(dCheckInterval), GetTriggerParam(dDelayInterval), GetTriggerParam(dReArmInterval));
-                int iConditionRecords = fTriggers.GetInt();
-                if (iConditionRecords != 0)
-                {
-                    fSource.WriteLine();
-                    Common.PrintStatement(ref fTriggers, ref fSource, iConditionRecords, "    ");
-                    fSource.Write("  ");
-                }
-                fSource.Write("],\r\n  [");
-                iConditionRecords = fTriggers.GetInt();
-                if (iConditionRecords != 0)
-                {
-                    fSource.WriteLine();
-                    Common.PrintStatement(ref fTriggers, ref fSource, iConditionRecords, "    ");
-                    fSource.Write("  ");
-                }
+            var checkInterval = reader.ReadDouble();
+            var delayInterval = reader.ReadDouble();
+            var reArmInterval = reader.ReadDouble();
 
-                fSource.WriteLine("]),\r\n");
+            writer.Write("  ("u8);
+            ctx.WriteTriggerParam(writer, checkInterval);
+            writer.Write(", "u8);
+            ctx.WriteTriggerParam(writer, delayInterval);
+            writer.Write(", "u8);
+            ctx.WriteTriggerParam(writer, reArmInterval);
+            writer.Write(",["u8);
+
+            var conditionRecords = reader.ReadInt32();
+            if (conditionRecords != 0)
+            {
+                writer.WriteLine();
+                ctx.PrintStatement(reader, writer, conditionRecords, "    "u8);
+                writer.Write("  "u8);
             }
-            fSource.Write("]");
-            fSource.Close();
-            fTriggers.Close();
+
+            writer.Write("],\n  ["u8);
+
+            var consequenceRecords = reader.ReadInt32();
+            if (consequenceRecords != 0)
+            {
+                writer.WriteLine();
+                ctx.PrintStatement(reader, writer, consequenceRecords, "    "u8);
+                writer.Write("  "u8);
+            }
+
+            writer.WriteLine("]),\n"u8);
         }
+
+        writer.Write((byte)']');
     }
 }

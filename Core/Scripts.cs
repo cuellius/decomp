@@ -1,64 +1,83 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using Decomp.Core.IO;
+using Decomp.Core.Operators;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class Scripts
 {
-    public static class Scripts
+    public static IReadOnlyList<byte[]> InitializeVariables(DecompilationContext ctx)
     {
-        public static string[] InitializeVariables() => File.Exists(Path.Combine(Common.InputPath, "variables.txt")) ? Win32FileReader.ReadAllLines(Path.Combine(Common.InputPath, "variables.txt")) : Array.Empty<string>();
+        var path = ctx.ResolveFullFilePath("variables.txt");
+        return File.Exists(path) ? TokenizingFileReader.ReadAllLines(path) : [];
+    }
 
-        public static string[] Initialize()
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("scripts.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        reader.SkipLine(); // "scriptsfile version 1"
+        var count = reader.ReadInt32();
+
+        var scripts = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "scripts.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out scripts[i]))
+                break;
 
-            var fId = new Text(Path.Combine(Common.InputPath, "scripts.txt"));
-            fId.GetString();
-            int n = fId.GetInt();
-            var aScripts = new string[n];
-            for (int i = 0; i < n; i++)
+            reader.SkipLexem(); // reserved/max_locals
+
+            var recordsCount = reader.ReadInt32();
+            for (var r = 0; r < recordsCount; r++)
             {
-                aScripts[i] = fId.GetWord();
-
-                fId.GetWord();
-
-                int iRecords = fId.GetInt();
-                if (iRecords != 0)
-                {
-                    for (int r = 0; r < iRecords; r++)
-                    {
-                        fId.GetWord();
-                        int iParams = fId.GetInt();
-                        for (int p = 0; p < iParams; p++) fId.GetWord();
-                    }
-                }
+                reader.SkipLexem(); // opcode
+                var paramsCount = reader.ReadInt32();
+                for (var p = 0; p < paramsCount; p++)
+                    reader.SkipLexem();
             }
-            fId.Close();
-
-            return aScripts;
         }
 
-        public static void Decompile()
-        {
-            var fScripts = new Text(Path.Combine(Common.InputPath, "scripts.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_scripts.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Scripts);
-            fScripts.GetString();
-            int iScripts = fScripts.GetInt();
-            
-            for (int s = 0; s < iScripts; s++)
-            {
-                fSource.Write("  (\"{0}\",\r\n  [\r\n", fScripts.GetWord());
-                fScripts.GetInt();
-                int iRecords = fScripts.GetInt();
-                Common.PrintStatement(ref fScripts, ref fSource, iRecords, "    ");
-                fSource.Write("  ]),\r\n\r\n");
-            }
-            fSource.Write("]");
-            fSource.Close();
-            fScripts.Close();
+        return scripts;
+    }
 
-            Common.GenerateId("ID_scripts.py", Common.Procedures, "script");
+    public static void Decompile(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("scripts.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_scripts.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Scripts);
+
+        reader.SkipLine(); // "scriptsfile version 1"
+        var count = reader.ReadInt32();
+
+        for (var s = 0; s < count; s++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> scriptName))
+                break;
+
+            reader.SkipLexem(); // reserved/max_locals
+            var recordsCount = reader.ReadInt32();
+
+            writer.Write("  (\""u8);
+            writer.Write(scriptName);
+            writer.Write("\",\n  [\n"u8);
+
+            ctx.PrintStatement(reader, writer, recordsCount, "    "u8);
+
+            writer.Write("  ]),\n\n"u8);
         }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_scripts.py", ctx.Procedures, "script"u8);
     }
 }

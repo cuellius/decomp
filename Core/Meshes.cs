@@ -1,56 +1,89 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
+using Decomp.Core.IO;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class Meshes
 {
-    public static class Meshes
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("meshes.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        var count = reader.ReadInt32();
+
+        var meshes = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "meshes.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
 
-            var fId = new Win32FileReader(Path.Combine(Common.InputPath, "meshes.txt"));
-            var n = Convert.ToInt32(fId.ReadLine(), CultureInfo.GetCultureInfo("en-US"));
-            var aMeshes = new string[n];
-            for (int i = 0; i < n; i++)
-            {
-                var str = fId.ReadLine();
-                if (str != null) aMeshes[i] = str.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[0].Remove(0, 5);
-            }
-            fId.Close();
-
-            return aMeshes;
+            var idSpan = rawId.Length > 5 ? rawId[5..] : rawId; // cut "mesh_"
+            meshes[i] = idSpan.ToArray();
+            reader.SkipLine();
         }
 
-        public static void Decompile()
-        {
-            var fMeshes = new Text(Path.Combine(Common.InputPath, "meshes.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_meshes.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Meshes);
-            var iMeshes = fMeshes.GetInt();
-            for (int m = 0; m < iMeshes; m++)
-            {
-                fSource.Write("  (\"{0}\", ", fMeshes.GetWord().Remove(0, 5));
-
-                int iFlag = fMeshes.GetInt();
-                if (iFlag == 1)
-                    fSource.Write("render_order_plus_1,");
-                else
-                    fSource.Write("{0},", iFlag);
-
-                fSource.Write(" \"{0}\"", fMeshes.GetWord());
-                
-                for (int i = 0; i < 9; i++)
-                    fSource.Write(", {0}", fMeshes.GetDouble().ToString(CultureInfo.GetCultureInfo("en-US")));
-                fSource.WriteLine("),");
-            }
-            fSource.Write("]");
-            fSource.Close();
-            fMeshes.Close();
-
-            Common.GenerateId("ID_meshes.py", Common.Meshes, "mesh");
-        }
+        return meshes;
     }
+
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("meshes.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_meshes.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Meshes);
+
+        var count = reader.ReadInt32();
+        var meshes = new byte[count][];
+
+        for (var m = 0; m < count; m++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
+
+            var idSpan = rawId.Length > 5 ? rawId[5..] : rawId;
+            meshes[m] = idSpan.ToArray();
+
+            writer.Write("  (\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", "u8);
+
+            var flag = reader.ReadInt32();
+            if (flag == 1)
+                writer.Write("render_order_plus_1,"u8);
+            else
+            {
+                writer.Write(flag);
+                writer.Write((byte)',');
+            }
+
+            reader.ReadLexem(out ReadOnlySpan<byte> resourceName);
+            writer.Write(" \""u8);
+            writer.Write(resourceName);
+            writer.Write((byte)'"');
+
+            for (var i = 0; i < 9; i++)
+            {
+                writer.Write(", "u8);
+                writer.Write(reader.ReadDouble());
+            }
+
+            writer.WriteLine("),"u8);
+        }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_meshes.py", meshes, "mesh"u8);
+        return meshes;
+    }
+
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
 }

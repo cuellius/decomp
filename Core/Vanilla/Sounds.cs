@@ -1,44 +1,80 @@
-﻿using System.Globalization;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using Decomp.Core.IO;
 
-namespace Decomp.Core.Vanilla
+namespace Decomp.Core.Vanilla;
+
+public static class Sounds
 {
-    public static class Sounds
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
     {
-        public static void Decompile()
+        var inputPath = ctx.ResolveFullFilePath("sounds.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_sounds.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Sounds);
+
+        reader.SkipLine(); // "soundsfile version 2"
+
+        var samplesCount = reader.ReadInt32();
+        var samples = new byte[samplesCount][];
+        for (var s = 0; s < samplesCount; s++)
         {
-            var fSounds = new Text(Path.Combine(Common.InputPath, "sounds.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_sounds.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Sounds);
-            fSounds.GetString();
-            var iSamples = fSounds.GetInt();
-            var aSamples = new string[iSamples];
-            for (int s = 0; s < iSamples; s++)
-            {
-                aSamples[s] = fSounds.GetWord();
-                fSounds.GetString();
-            }
-
-            var iSounds = fSounds.GetInt();
-            for (int s = 0; s < iSounds; s++)
-            {
-                fSource.Write("  (\"{0}\", {1},", fSounds.GetWord().Remove(0, 4), Core.Sounds.DecompileFlags(fSounds.GetDWord()));
-                var iListCount = fSounds.GetInt();
-                fSource.Write(" [");
-                for (int l = 0; l < iListCount; l++)
-                {
-                    var iSample = fSounds.GetInt();
-                    fSource.Write("{0}{1}", iSample < aSamples.Length ? '"' + aSamples[iSample] + '"' : iSample.ToString(CultureInfo.GetCultureInfo("en-US")), l == iListCount - 1 ? "" : ", ");
-                }
-                fSource.WriteLine("]),");
-            }
-
-            fSource.Write("]");
-            fSource.Close();
-            fSounds.Close();
-
-            Common.GenerateId("ID_sounds.py", Common.Sounds, "snd");
+            reader.ReadLexem(out samples[s]);
+            reader.SkipLine(); 
         }
+
+        var soundsCount = reader.ReadInt32();
+        var sounds = new byte[soundsCount][];
+
+        for (var s = 0; s < soundsCount; s++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
+
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId;
+            sounds[s] = idSpan.ToArray();
+
+            var flag = reader.ReadUInt32();
+
+            writer.Write("  (\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", "u8);
+            Core.Sounds.WriteFlags(writer, flag);
+            writer.Write(", ["u8);
+
+            var listCount = reader.ReadInt32();
+            for (var l = 0; l < listCount; l++)
+            {
+                var sampleIdx = reader.ReadInt32();
+
+                if ((uint)sampleIdx < (uint)samples.Length)
+                {
+                    writer.Write((byte)'"');
+                    writer.Write(samples[sampleIdx]);
+                    writer.Write((byte)'"');
+                }
+                else
+                {
+                    writer.Write(sampleIdx);
+                }
+
+                if (l < listCount - 1)
+                    writer.Write(", "u8);
+            }
+
+            writer.WriteLine("]),"u8);
+        }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_sounds.py", sounds, "snd"u8);
+        return sounds;
     }
+
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
 }

@@ -1,135 +1,166 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
+using System.Windows.Shell;
 
-namespace Decomp.Windows.Styles
+namespace Decomp.Windows.Styles;
+
+// ReSharper disable once InconsistentNaming
+[SuppressMessage("Design", "CA1010:Generic interface should also be implemented", Justification = "Inherits from WPF ResourceDictionary")]
+public partial class VS2012WindowStyle
 {
-    internal static class LocalExtensions
+    public static readonly DependencyProperty ShowMinMaxButtonsProperty =
+        DependencyProperty.RegisterAttached("ShowMinMaxButtons", typeof(bool), typeof(VS2012WindowStyle), 
+            new PropertyMetadata(true));
+
+    public static bool GetShowMinMaxButtons(DependencyObject obj) =>
+        (bool)obj.GetValue(ShowMinMaxButtonsProperty);
+
+    public static void SetShowMinMaxButtons(DependencyObject obj, bool value) =>
+        obj.SetValue(ShowMinMaxButtonsProperty, value);
+
+    private void IconMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        public static void ForWindowFromChild(this object childDependencyObject, Action<Window> action)
-        {
-            var element = childDependencyObject as DependencyObject;
-            while (element != null)
-            {
-                element = VisualTreeHelper.GetParent(element);
-                if (!(element is Window window)) continue;
-                action(window); break;
-            }
-        }
+        if (Window.GetWindow((DependencyObject)sender) is not { } window)
+            return;
 
-        public static void ForWindowFromTemplate(this object templateFrameworkElement, Action<Window> action)
-        {
-            if (((FrameworkElement)templateFrameworkElement).TemplatedParent is Window window) action(window);
-        }
-
-        public static IntPtr GetWindowHandle(this Window window) => new WindowInteropHelper(window).Handle;
+        if (e.ClickCount > 1)
+            SystemCommands.CloseWindow(window);
+        else
+            SystemCommands.ShowSystemMenu(window, window.PointToScreen(new Point(0, 32)));
     }
 
-    // ReSharper disable once InconsistentNaming
-#pragma warning disable CA1010 // Collections should implement generic interface
-#pragma warning disable CA1710 // Identifiers should have correct suffix
-    public partial class VS2012WindowStyle
-#pragma warning restore CA1710 // Identifiers should have correct suffix
-#pragma warning restore CA1010 // Collections should implement generic interface
+    private void CloseButtonClick(object sender, RoutedEventArgs e)
     {
-        #region sizing event handlers
-
-        private void OnSizeSouth(object sender, MouseButtonEventArgs e) => OnSize(sender, SizingAction.South);
-        private void OnSizeNorth(object sender, MouseButtonEventArgs e) => OnSize(sender, SizingAction.North);
-        private void OnSizeEast(object sender, MouseButtonEventArgs e) => OnSize(sender, SizingAction.East);
-        private void OnSizeWest(object sender, MouseButtonEventArgs e) => OnSize(sender, SizingAction.West);
-        private void OnSizeNorthWest(object sender, MouseButtonEventArgs e) => OnSize(sender, SizingAction.NorthWest);
-        private void OnSizeNorthEast(object sender, MouseButtonEventArgs e) => OnSize(sender, SizingAction.NorthEast);
-        private void OnSizeSouthEast(object sender, MouseButtonEventArgs e) => OnSize(sender, SizingAction.SouthEast);
-        private void OnSizeSouthWest(object sender, MouseButtonEventArgs e) => OnSize(sender, SizingAction.SouthWest);
-
-        private void OnSize(object sender, SizingAction action)
-        {
-            if (Mouse.LeftButton == MouseButtonState.Pressed)
-            {
-                sender.ForWindowFromTemplate(w =>
-                {
-                    if (w.WindowState == WindowState.Normal)
-                        DragSize(w.GetWindowHandle(), action);
-                });
-            }
-        }
-
-        private void IconMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ClickCount > 1)
-                sender.ForWindowFromTemplate(w => w.Close());
-            else
-                sender.ForWindowFromTemplate(w => SendMessage(w.GetWindowHandle(), WM_SYSCOMMAND, (IntPtr)SC_KEYMENU, (IntPtr)' '));
-        }
-
-        private void CloseButtonClick(object sender, RoutedEventArgs e) => sender.ForWindowFromTemplate(w => w.Close());
-        private void MinButtonClick(object sender, RoutedEventArgs e) => sender.ForWindowFromTemplate(w => w.WindowState = WindowState.Minimized);
-        private void MaxButtonClick(object sender, RoutedEventArgs e) => sender.ForWindowFromTemplate(w => w.WindowState = w.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
-
-        private void TitleBarMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ClickCount > 1)
-                MaxButtonClick(sender, e);
-            else if (e.LeftButton == MouseButtonState.Pressed)
-                sender.ForWindowFromTemplate(w => w.DragMove());
-        }
-
-        private void TitleBarMouseMove(object sender, MouseEventArgs e)
-        {
-            if (e.LeftButton == MouseButtonState.Pressed)
-            {
-                sender.ForWindowFromTemplate(w =>
-                {
-                    if (w.WindowState != WindowState.Maximized) return;
-                    w.BeginInit();
-                    const double adjustment = 40.0;
-                    var mouse1 = e.MouseDevice.GetPosition(w);
-                    var width1 = Math.Max(w.ActualWidth - 2 * adjustment, adjustment);
-                    w.WindowState = WindowState.Normal;
-                    var width2 = Math.Max(w.ActualWidth - 2 * adjustment, adjustment);
-                    w.Left = (mouse1.X - adjustment) * (1 - width2 / width1);
-                    w.Top = -7;
-                    w.EndInit();
-                    w.DragMove();
-                });
-            }
-        }
-
-        #endregion
-
-        #region P/Invoke
-
-        // ReSharper disable InconsistentNaming
-        private const int WM_SYSCOMMAND = 0x112;
-        private const int SC_SIZE = 0xF000;
-        private const int SC_KEYMENU = 0xF100;
-        // ReSharper restore InconsistentNaming
-
-        [DllImport("User32.dll", CharSet = CharSet.Auto)]
-        private static extern IntPtr SendMessage(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);
-
-        private static void DragSize(IntPtr handle, SizingAction sizingAction)
-        {
-            SendMessage(handle, WM_SYSCOMMAND, (IntPtr)(SC_SIZE + sizingAction), IntPtr.Zero);
-            SendMessage(handle, 514, IntPtr.Zero, IntPtr.Zero);
-        }
-
-        public enum SizingAction
-        {
-            North = 3,
-            South = 6,
-            East = 2,
-            West = 1,
-            NorthEast = 5,
-            NorthWest = 4,
-            SouthEast = 8,
-            SouthWest = 7
-        }
-
-        #endregion
+        if (Window.GetWindow((DependencyObject)sender) is { } window)
+            SystemCommands.CloseWindow(window);
     }
+
+    private void MinButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow((DependencyObject)sender) is { } window)
+            SystemCommands.MinimizeWindow(window);
+    }
+
+    private void MaxButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow((DependencyObject)sender) is not { } window) 
+            return;
+
+        if (window.WindowState == WindowState.Maximized)
+            SystemCommands.RestoreWindow(window);
+        else
+            SystemCommands.MaximizeWindow(window);
+    }
+
+    private static readonly Dictionary<Window, Size> WindowSizeDictionary = new ();
+    private static void SaveWindowSize(Window w) =>
+        WindowSizeDictionary.TryAdd(w, new Size(w.Width, w.Height));
+
+    private static void RestoreWindowSize(Window w)
+    {
+        if (!WindowSizeDictionary.Remove(w, out var size))
+            return;
+
+        w.Width = size.Width;
+        w.Height = size.Height;
+    }
+
+    private void OnWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Window window)
+            return;
+
+        window.StateChanged += (_, _) => UpdateMaximizedBounds(window);
+        window.Closed += (_, _) => WindowSizeDictionary.Remove(window);
+
+        UpdateMaximizedBounds(window);
+    }
+
+    private static void UpdateMaximizedBounds(Window window)
+    {
+        // ReSharper disable once SwitchStatementHandlesSomeKnownEnumValuesWithDefault
+        switch (window.WindowState)
+        {
+            case WindowState.Maximized:
+                SaveWindowSize(window);
+                var workArea = GetWorkAreaForWindow(window);
+                var chrome = WindowChrome.GetWindowChrome(window);
+                var thickness = chrome?.ResizeBorderThickness ?? new Thickness(7);
+                window.MaxWidth = window.MinWidth = workArea.Width + thickness.Left;
+                window.MaxHeight = window.MinHeight = workArea.Height + thickness.Top;
+                break;
+
+            case WindowState.Normal:
+                window.MaxWidth = window.MaxHeight = double.PositiveInfinity;
+                window.MinWidth = window.MinHeight = 0;
+                RestoreWindowSize(window);
+                break;
+
+            case WindowState.Minimized:
+                // nothing
+                break;
+        }
+    }
+
+    private static unsafe Rect GetWorkAreaForWindow(Window w)
+    {
+        var hwnd = new WindowInteropHelper(w).Handle;
+        var hMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        var mi = new MONITORINFO { cbSize = sizeof(MONITORINFO) };
+
+        if (hMonitor == IntPtr.Zero || !GetMonitorInfo(hMonitor, ref mi))
+            return SystemParameters.WorkArea;
+
+        if (PresentationSource.FromVisual(w)?.CompositionTarget is { } target)
+        {
+            var topLeft = target.TransformFromDevice.Transform(new Point(mi.rcWorkLeft, mi.rcWorkTop));
+            var bottomRight = target.TransformFromDevice.Transform(new Point(mi.rcWorkRight, mi.rcWorkBottom));
+            return new Rect(topLeft, bottomRight);
+        }
+
+        var hr = GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, out var dpiX, out _);
+        var scale = 96.0 / (hr == 0 && dpiX != 0 ? dpiX : 96);
+        return new Rect(mi.rcWorkLeft * scale, mi.rcWorkTop * scale,
+            (mi.rcWorkRight - mi.rcWorkLeft) * scale, (mi.rcWorkBottom - mi.rcWorkTop) * scale);
+    }
+
+
+    // ReSharper disable InconsistentNaming
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const int MDT_EFFECTIVE_DPI = 0;
+
+    [LibraryImport("User32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    // ReSharper disable once StringLiteralTypo
+    [LibraryImport("Shcore.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    [LibraryImport("User32.dll", EntryPoint = "GetMonitorInfoW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public int rcMonitorLeft;
+        public int rcMonitorTop;
+        public int rcMonitorRight;
+        public int rcMonitorBottom;
+        public int rcWorkLeft;
+        public int rcWorkTop;
+        public int rcWorkRight;
+        public int rcWorkBottom;
+        public uint dwFlags;
+    }
+    // ReSharper restore InconsistentNaming
 }

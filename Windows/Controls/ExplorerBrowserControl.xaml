@@ -1,0 +1,615 @@
+﻿<UserControl x:Class="Decomp.Windows.Controls.ExplorerBrowserControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:windows="clr-namespace:Decomp.Windows"
+             xmlns:controls="clr-namespace:Decomp.Windows.Controls"
+             mc:Ignorable="d" x:Name="Root"
+             d:DesignHeight="450" d:DesignWidth="800">
+    <UserControl.Resources>
+        <Style x:Key="NavToolButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#1A1A1A" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                      VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#EAEAEA" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#DCDCDC" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#DFDFDF" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#CCCCCC" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NavToolToogleButtonStyle" TargetType="ToggleButton">
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#1A1A1A" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#EAEAEA" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#DCDCDC" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#DFDFDF" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#CCCCCC" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <SolidColorBrush x:Key="DisabledForegroundBrush" Color="#9E9E9E" />
+        <SolidColorBrush x:Key="DisabledBackgroundBrush" Color="#F5F5F5" />
+
+        <Style x:Key="Win11AutoCompleteTextBoxStyle" TargetType="{x:Type controls:AutoCompleteTextBox}">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="#1A1A1A" />
+            <Setter Property="CaretBrush" Value="#1A1A1A" />
+            <Setter Property="SelectionBrush" Value="#0067C0" />
+            <Setter Property="ContextMenu">
+                <Setter.Value>
+                    <ContextMenu>
+                        <MenuItem Header="{DynamicResource LocalizationCut}" Command="Cut" Icon="{StaticResource CutIconViewbox}" />
+                        <MenuItem Header="{DynamicResource LocalizationCopy}" Command="Copy" Icon="{StaticResource CopyIconViewbox}" />
+                        <MenuItem Header="{DynamicResource LocalizationPaste}" Command="Paste" Icon="{StaticResource PasteIconViewbox}" />
+                    </ContextMenu>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TextBoxBase}">
+                        <Border x:Name="Border"
+                            SnapsToDevicePixels="True"
+                            CornerRadius="4"
+                            Background="#FFFFFF"
+                            BorderBrush="#D1D1D1"
+                            BorderThickness="1"
+                            Padding="0">
+                            <Grid x:Name="root">
+                                <!-- Mandatory PART_ContentHost for text -->
+                                <ScrollViewer x:Name="PART_ContentHost"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden"
+                                          VerticalScrollBarVisibility="Hidden" />
+
+                                <!-- Windows 11 blue bottom accent indicator when in focus -->
+                                <Border x:Name="FocusIndicator"
+                                    Height="2"
+                                    VerticalAlignment="Bottom"
+                                    Background="#0067C0"
+                                    CornerRadius="0,0,3,3"
+                                    Visibility="Collapsed" />
+
+                                <!-- Mandatory PART_Popup with an updated, rounded design -->
+                                <Popup x:Name="PART_Popup"
+                                   AllowsTransparency="True"
+                                   Placement="Bottom"
+                                   VerticalOffset="2"
+                                   PlacementTarget="{Binding ElementName=Border}"
+                                   IsOpen="False"
+                                   StaysOpen="False"
+                                   PopupAnimation="{DynamicResource {x:Static SystemParameters.ComboBoxPopupAnimationKey}}">
+                                    <Border x:Name="DropDownBorder"
+                                        Background="#FFFFFF"
+                                        MaxHeight="200"
+                                        MinWidth="{Binding Path=ActualWidth, ElementName=Border}"
+                                        BorderBrush="#D1D1D1"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="2">
+                                        <ListBox x:Name="PART_ItemList"
+                                             BorderThickness="0"
+                                             Background="Transparent"
+                                             SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+                                             VerticalContentAlignment="Stretch"
+                                             HorizontalContentAlignment="Stretch"
+                                             KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Border" Property="Background" Value="{StaticResource DisabledBackgroundBrush}" />
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#E0E0E0" />
+                                <Setter Property="Foreground" Value="{StaticResource DisabledForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="UIElement.IsMouseOver" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="#FCFCFC" />
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#BDBDBD" />
+                            </Trigger>
+                            <Trigger Property="UIElement.IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="#FFFFFF" />
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#D1D1D1" />
+                                <Setter TargetName="FocusIndicator" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Navigation bar and address bar -->
+        <Grid Grid.Row="0" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="200" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Back -->
+            <Button Grid.Column="0"
+                    Style="{StaticResource NavToolButtonStyle}"
+                    Width="28" Height="28" Margin="0,0,4,0"
+                    Content="&#xE72B;"
+                    FontFamily="Segoe MDL2 Assets"
+                    ToolTipService.ShowOnDisabled="True"
+                    ToolTip="Back (Alt+Left)"
+                    x:Name="BackButton"
+                    Click="OnBackClick" />
+
+            <!-- Forward -->
+            <Button x:Name="ForwardButton" Grid.Column="1"
+                    Style="{StaticResource NavToolButtonStyle}"
+                    Width="28" Height="28" Margin="0,0,4,0"
+                    Content="&#xE72A;"
+                    FontFamily="Segoe MDL2 Assets"
+                    ToolTipService.ShowOnDisabled="True"
+                    ToolTip="Forward (Alt+Right)"
+                    Click="OnForwardClick" />
+
+            <!-- cd .. -->
+            <Button x:Name="UpButton" Grid.Column="2"
+                    Style="{StaticResource NavToolButtonStyle}"
+                    Width="28" Height="28" Margin="0,0,4,0"
+                    Content="&#xE74A;"
+                    FontFamily="Segoe MDL2 Assets"
+                    ToolTipService.ShowOnDisabled="True"
+                    ToolTip="Up (Alt+Up)"
+                    Click="OnUpClick" />
+
+            <!-- Refresh -->
+            <Button Grid.Column="3"
+                    Style="{StaticResource NavToolButtonStyle}"
+                    Width="28" Height="28" Margin="0,0,8,0"
+                    Content="&#xE72C;"
+                    FontFamily="Segoe MDL2 Assets"
+                    ToolTip="Refresh"
+                    Click="OnRefreshClick" />
+
+            <!-- Address bar (UpdateSourceTrigger=Explicit, so that navigation occurs only upon pressing Enter) -->
+            <controls:AutoCompleteTextBox x:Name="AddressBox"
+                                         Style="{StaticResource Win11AutoCompleteTextBoxStyle}"
+                     Grid.Column="4"
+                     Height="28"
+                     Padding="3,0"
+                     VerticalContentAlignment="Center"
+                     KeyDown="OnAddressBoxKeyDown"
+                     GotKeyboardFocus="OnAddressBoxGotFocus"
+                     SuggestionChosen="OnAddressSuggestionChosen"
+                     PathDropped="OnAddressDragAndDropped"
+                     />
+
+            <!-- Search field (Grid.Column="5") -->
+            <Grid Grid.Column="5" Margin="8,0,0,0">
+                <TextBox x:Name="SearchBox"
+                         Style="{StaticResource Win11TextBoxStyle}"
+                         Height="28"
+                         Padding="3,0,28,0"
+                         VerticalContentAlignment="Center"
+                         TextChanged="OnSearchBoxTextChanged"
+                         KeyDown="OnSearchBoxKeyDown" >
+                    <TextBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{DynamicResource LocalizationCut}" Command="Cut" Icon="{StaticResource CutIconViewbox}"/>
+                            <MenuItem Header="{DynamicResource LocalizationCopy}" Command="Copy" Icon="{StaticResource CopyIconViewbox}"/>
+                            <MenuItem Header="{DynamicResource LocalizationPaste}" Command="Paste" Icon="{StaticResource PasteIconViewbox}"/>
+                        </ContextMenu>
+                    </TextBox.ContextMenu>
+                </TextBox>
+
+                <TextBlock x:Name="SearchPlaceholder"
+                           Margin="10,0,28,0"
+                           VerticalAlignment="Center"
+                           Foreground="Gray"
+                           IsHitTestVisible="False"
+                           Text="{DynamicResource LocalizationSearchDots}" />
+
+                <!-- Magnifying glass / reset icon on the right -->
+                <Button x:Name="SearchActionButton"
+                            Width="22" Height="22" FontSize="11" Margin="0,0,3,0"
+                            Style="{StaticResource NavToolButtonStyle}"
+                            HorizontalAlignment="Right"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            FontFamily="Segoe MDL2 Assets"
+                            Content="&#xE721;"
+                            Click="OnSearchActionClick" />
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="1" BorderBrush="#DCDCDC" CornerRadius="4" BorderThickness="1">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"></RowDefinition>
+                    <RowDefinition Height="*"></RowDefinition>
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0" Background="#F9F9F9"
+                    BorderBrush="#E5E5E5"
+                    BorderThickness="0,0,0,1"
+                    Padding="8,4"
+                    Height="40">
+                    <Border.Resources>
+                        <!-- Flat-style toolbar buttons in the style of Win11 -->
+                        <Style x:Key="Win11ToolButtonStyle" TargetType="Button">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderBrush" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Setter Property="Foreground" Value="#1A1A1A" />
+                            <Setter Property="Padding" Value="8,4" />
+                            <Setter Property="Height" Value="30" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#EFEFEF" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#E0E0E0" />
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#E5E5E5" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter Property="Opacity" Value="0.38" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+
+                        <Style x:Key="Win11SeparatorStyle" TargetType="Separator">
+                            <Setter Property="Width" Value="1" />
+                            <Setter Property="Height" Value="18" />
+                            <Setter Property="Margin" Value="6,0" />
+                            <Setter Property="Background" Value="#E0E0E0" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Separator">
+                                        <Rectangle Width="{TemplateBinding Width}"
+                                   Height="{TemplateBinding Height}"
+                                   Fill="{TemplateBinding Background}" />
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </Border.Resources>
+
+                    <DockPanel LastChildFill="False">
+                        <!-- Left group: Create a folder and perform file operations -->
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+
+                            <Button x:Name="NewFolderButton"
+                            Style="{StaticResource Win11ToolButtonStyle}"
+                            Click="NewFolderButtonClick">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               Text="&#xE8F4;"
+                               Foreground="#0067C0"
+                               FontSize="14"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0" />
+                                    <TextBlock Text="{DynamicResource LocalizationNewFolder}"
+                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Separator x:Name="NewFolderButtonSeparator" Style="{StaticResource Win11SeparatorStyle}" />
+
+                            <Button x:Name="CutButton"
+                    Style="{StaticResource Win11ToolButtonStyle}"
+                    ToolTip="{DynamicResource LocalizationCut}"
+                    Click="CutButtonClick">
+                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8C6;" FontSize="14" />
+                            </Button>
+
+                            <Button x:Name="CopyButton"
+                    Style="{StaticResource Win11ToolButtonStyle}"
+                    ToolTip="{DynamicResource LocalizationCopy}"
+                    Click="CopyButtonClick">
+                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8C8;" FontSize="14" />
+                            </Button>
+
+                            <Button x:Name="PasteButton"
+                    Style="{StaticResource Win11ToolButtonStyle}"
+                    ToolTip="{DynamicResource LocalizationPaste}"
+                    Click="PasteButtonClick">
+                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE77F;" FontSize="14" />
+                            </Button>
+
+                            <Button x:Name="RenameButton"
+                    Style="{StaticResource Win11ToolButtonStyle}"
+                    ToolTip="{DynamicResource LocalizationRename}"
+                    Click="RenameButtonClick">
+                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8AC;" FontSize="14" />
+                            </Button>
+
+                            <Button x:Name="DeleteButton"
+                    Style="{StaticResource Win11ToolButtonStyle}"
+                    ToolTip="{DynamicResource LocalizationDelete}"
+                    Click="DeleteButtonClick">
+                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74D;" FontSize="14" />
+                            </Button>
+
+                            <Separator Style="{StaticResource Win11SeparatorStyle}" />
+
+                            <Button x:Name="SortButton"
+                                    Style="{StaticResource Win11ToolButtonStyle}"
+                                    Height="28" Padding="8,0"
+                                    
+                                    Click="OnSortButtonClick">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE8CB;" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Text="{DynamicResource LocalizationSort}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontSize="9" VerticalAlignment="Center" Opacity="0.75" />
+                                </StackPanel>
+                                <Button.ContextMenu>
+
+                                    <ContextMenu x:Name="SortContextMenu">
+                                        <ContextMenu.Resources>
+                                            <TextBlock x:Key="SelectedDotIcon" x:Shared="False"
+                                                       Text="•"
+                                                       FontSize="15"
+                                                       FontWeight="Bold"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,-2,0,0" />
+
+                                            <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                <Style.Triggers>
+                                                    <Trigger Property="controls:MenuExtensions.IsSelected" Value="True">
+                                                        <Setter Property="Icon" Value="{StaticResource SelectedDotIcon}" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ContextMenu.Resources>
+
+                                        <MenuItem x:Name="SortNameItem" Header="{DynamicResource LocalizationSortName}" Click="OnSortFieldClick" Tag="Name" />
+                                        <MenuItem x:Name="SortDateItem" Header="{DynamicResource LocalizationSortDateModified}" Click="OnSortFieldClick" Tag="Date" />
+                                        <MenuItem x:Name="SortTypeItem" Header="{DynamicResource LocalizationSortType}" Click="OnSortFieldClick" Tag="Type" />
+                                        <MenuItem x:Name="SortSizeItem" Header="{DynamicResource LocalizationSortSize}" Click="OnSortFieldClick" Tag="Size" />
+                                        <Separator />
+                                        <MenuItem x:Name="SortAscItem" Header="{DynamicResource LocalizationSortAscending}" Click="OnSortOrderClick" Tag="Asc" />
+                                        <MenuItem x:Name="SortDescItem" Header="{DynamicResource LocalizationSortDescending}" Click="OnSortOrderClick" Tag="Desc" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+
+                            <Button x:Name="ViewModeButton" Style="{StaticResource Win11ToolButtonStyle}" Click="ViewModeButtonClick">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets"
+           Text="&#xE8FD;"
+           FontSize="14"
+           VerticalAlignment="Center"
+           Margin="0,0,6,0" />
+                                    <TextBlock Text="{DynamicResource LocalizationView}"
+           VerticalAlignment="Center" />
+                                    <TextBlock FontFamily="Segoe MDL2 Assets"
+           Text="&#xE70D;"
+           FontSize="9"
+           VerticalAlignment="Center"
+           Margin="6,1,0,0" />
+                                </StackPanel>
+                                <Button.ContextMenu>
+                                    <ContextMenu x:Name="ViewModeMenu" Opened="ViewModeMenuOpened">
+                                        <ContextMenu.Resources>
+                                            <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                <!-- In the left column (Icon), draw a dot • when Uid == "Selected" -->
+                                                <Setter Property="Icon">
+                                                    <Setter.Value>
+                                                        <TextBlock Text="•"
+           FontSize="15"
+           FontWeight="Bold"
+           HorizontalAlignment="Center"
+           VerticalAlignment="Center"
+           Margin="0,-2,0,0"
+           Visibility="Hidden" />
+                                                    </Setter.Value>
+                                                </Setter>
+                                                <!-- In the right-hand area (HeaderTemplate), we render [Mode icon] + [Text] -->
+                                                <Setter Property="HeaderTemplate">
+                                                    <Setter.Value>
+                                                        <DataTemplate>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                   Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=MenuItem}}"
+                   FontSize="14"
+
+                   VerticalAlignment="Center"
+                   Margin="0,0,10,0" />
+                                                                <ContentPresenter Content="{Binding}"
+                          VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                                <Style.Triggers>
+                                                    <Trigger Property="Uid" Value="Selected">
+                                                        <Setter Property="Icon">
+                                                            <Setter.Value>
+                                                                <TextBlock Text="•"
+                   FontSize="15"
+                   FontWeight="Bold"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   Margin="0,-2,0,0" />
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ContextMenu.Resources>
+
+                                        <!-- We store a glyph from Segoe MDL2 Assets in the Tag, and the mode in the CommandParameter -->
+                                        <MenuItem Header="{DynamicResource LocalizationViewExtraLargeIcons}" CommandParameter="ExtraLarge" Tag="&#xE739;" Click="SetViewModeClick" />
+                                        <MenuItem Header="{DynamicResource LocalizationViewLargeIcons}"      CommandParameter="Large"      Tag="&#xE739;" Click="SetViewModeClick" />
+                                        <MenuItem Header="{DynamicResource LocalizationViewMediumIcons}"     CommandParameter="Medium"     Tag="&#xF0E2;" Click="SetViewModeClick" />
+                                        <MenuItem Header="{DynamicResource LocalizationViewSmallIcons}"      CommandParameter="Small"      Tag="&#xE80A;" Click="SetViewModeClick" />
+                                        <Separator />
+                                        <MenuItem Header="{DynamicResource LocalizationViewList}"            CommandParameter="List"       Tag="&#xEA37;" Click="SetViewModeClick" />
+                                        <MenuItem Header="{DynamicResource LocalizationViewDetails}"         CommandParameter="Details"    Tag="&#xE8FD;" Click="SetViewModeClick" />
+                                        <MenuItem Header="{DynamicResource LocalizationViewTiles}"           CommandParameter="Tiles"      Tag="&#xECA5;" Click="SetViewModeClick" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+
+                        </StackPanel>
+
+                        <ToggleButton x:Name="DetailsPaneToggle"
+Style="{StaticResource NavToolToogleButtonStyle}"
+Width="96"
+                      DockPanel.Dock="Right"
+                      Height="30"
+Margin="0,0,1,0"
+                      Padding="8,4"
+                      Cursor="Hand"
+                      Checked="DetailsPaneToggleChanged"
+                      Unchecked="DetailsPaneToggleChanged">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           Text="&#xE8A0;"
+                           FontSize="14"
+                           VerticalAlignment="Center"
+                           Margin="0,1,6,0" />
+                                <TextBlock Text="{DynamicResource LocalizationDetails}"
+                           VerticalAlignment="Center"  />
+                            </StackPanel>
+                        </ToggleButton>
+                    </DockPanel>
+                </Border>
+
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <!-- Native Explorer Host -->
+
+                    <Border BorderThickness="0" BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}">
+                        <controls:ExplorerBrowserHost x:Name="BrowserHost" />
+                    </Border>
+
+                    <Border x:Name="DetailsPaneBorder"
+                        Grid.Column="1"
+                        Width="240"
+                        Visibility="Collapsed"
+                        Background="#F9F9F9"
+                        BorderBrush="#E5E5E5"
+                        BorderThickness="1,0,0,0"
+                        Padding="14">
+                        <StackPanel>
+                            <Image x:Name="DetailIconImage"
+                           Width="64"
+                           Height="64"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           HorizontalAlignment="Center"
+                           Margin="0,8,0,12" />
+
+                            <TextBlock x:Name="DetailNameText"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               Margin="0,0,0,14" />
+
+                            <Separator Margin="0,0,0,12" />
+
+                            <TextBlock Text="{DynamicResource LocalizationDetailType}" Foreground="#666666" FontSize="11" />
+                            <TextBlock x:Name="DetailTypeText" Margin="0,2,0,10" TextWrapping="Wrap" />
+
+                            <TextBlock Text="{DynamicResource LocalizationDetailSize}" Foreground="#666666" FontSize="11" />
+                            <TextBlock x:Name="DetailSizeText" Margin="0,2,0,10" />
+
+                            <TextBlock Text="{DynamicResource LocalizationDetailModified}" Foreground="#666666" FontSize="11" />
+                            <TextBlock x:Name="DetailModifiedText" Margin="0,2,0,10" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

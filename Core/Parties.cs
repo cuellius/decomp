@@ -1,147 +1,309 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
-using System.Text;
-using DWORD = System.UInt32;
+using Decomp.Core.IO;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class Parties
 {
-    public static class Parties
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string GetAiBehavior(ulong t)
+        var inputPath = ctx.ResolveFullFilePath("parties.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        reader.SkipLine(); // "partiesfile version 1"
+        var count = reader.ReadInt32();
+        reader.SkipLexem(); // total parties / reserved
+
+        var parties = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            string[] aiBehaviours = { "ai_bhvr_hold", "ai_bhvr_travel_to_party", "ai_bhvr_patrol_location", "ai_bhvr_patrol_party",
-                "ai_bhvr_attack_party", "ai_bhvr_avoid_party", "ai_bhvr_travel_to_point", "ai_bhvr_negotiate_party", "ai_bhvr_in_town",
-                "ai_bhvr_travel_to_ship", "ai_bhvr_escort_party", "ai_bhvr_driven_by_party" };
-            return t < (ulong)aiBehaviours.Length ? aiBehaviours[t] : t.ToString(CultureInfo.GetCultureInfo("en-US"));
+            // skip 3 items in the party header
+            reader.SkipLexem();
+            reader.SkipLexem();
+            reader.SkipLexem();
+
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
+
+            var idSpan = rawId.Length > 2 ? rawId[2..] : rawId; // cut "p_"
+            parties[i] = idSpan.ToArray();
+
+            // Skip: name, flags, menu, party_template, faction, personality(2), ai_bhvr(2), ai_target, x, y, 5 doubles (17 lexems)
+            for (var j = 0; j < 17; j++)
+                reader.SkipLexem();
+
+            var recordsCount = reader.ReadInt32();
+            for (var r = 0; r < recordsCount * 4; r++)
+                reader.SkipLexem();
+
+            reader.SkipLexem(); // angle
         }
 
-        public static string[] Initialize()
+        return parties;
+    }
+
+    public static void WriteFlags(DecompilationContext ctx, Utf8FileWriter writer, uint flag)
+    {
+        var hasAny = false;
+
+        var icon = flag & 0xFF;
+        if (icon != 0)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "parties.txt"))) return Array.Empty<string>();
-
-            var fId = new Text(Path.Combine(Common.InputPath, "parties.txt"));
-            fId.GetString();
-            int n = fId.GetInt();
-            fId.GetInt();
-
-            var idParties = new string[n];
-            for (int i = 0; i < n; i++)
+            var iconsList = ctx.MapIcons;
+            if ((int)icon < iconsList.Count)
             {
-                fId.GetWord(); fId.GetWord(); fId.GetWord();
-                idParties[i] = fId.GetWord().Remove(0, 2);
-
-                for (int j = 0; j < 17; j++)
-                    fId.GetWord();
-
-                int iRecords = fId.GetInt();
-
-                for (int j = 0; j < iRecords; j++)
-                {
-                    fId.GetWord();
-                    fId.GetWord();
-                    fId.GetWord();
-                    fId.GetWord();
-                }
-
-                fId.GetWord();
+                writer.Write("icon_"u8);
+                writer.Write(iconsList[(int)icon]);
             }
-            fId.Close();
-
-            return idParties;
-        }
-
-        public static string DecompileFlags(DWORD dwFlag)
-        {
-            var sbFlag = new StringBuilder(512);
-
-            DWORD dwIcon = dwFlag & 0xFF;
-            if (dwIcon != 0)
-                sbFlag.Append(dwIcon < Common.MapIcons.Count ? "icon_" + Common.MapIcons[(int)dwIcon] + "|" : Convert.ToString(dwIcon, CultureInfo.GetCultureInfo("en-US")) + "|");
-            
-            string[] strFlags = { "pf_town", "pf_castle", "pf_village", "pf_disabled", "pf_is_ship", "pf_is_static", "pf_label_medium", 
-            "pf_label_large", "pf_always_visible", "pf_default_behavior", "pf_auto_remove_in_town", "pf_quest_party", "pf_no_label", "pf_limit_members", 
-            "pf_hide_defenders", "pf_show_faction", "pf_dont_attack_civilians", "pf_civilian" };
-            DWORD[] dwFlags = { 0x406400, 0x405400, 0x204400, 0x00000100, 0x00000200, 0x00000400, 0x00001000, 0x00002000, 0x00004000, 0x00010000, 
-            0x00020000, 0x00040000, 0x00080000, 0x00100000, 0x00200000, 0x00400000, 0x02000000, 0x04000000 };
-            for (int i = 0; i < dwFlags.Length; i++)
-            {
-                var temp = dwFlag & dwFlags[i];
-                if (temp - dwFlags[i] != 0) continue;
-                sbFlag.Append(strFlags[i]);
-                sbFlag.Append('|');
-                dwFlag ^= dwFlags[i];
-            }
-
-            if (sbFlag.Length == 0)
-                sbFlag.Append('0');
             else
-                sbFlag.Length--;
-
-            return sbFlag.ToString();
+            {
+                writer.Write(icon);
+            }
+            hasAny = true;
         }
 
-        public static void Decompile()
+        ReadOnlySpan<uint> flagMasks =
+        [
+            0x406400, 0x405400, 0x204400, 0x00000100, 0x00000200, 0x00000400,
+            0x00001000, 0x00002000, 0x00004000, 0x00010000, 0x00020000, 0x00040000,
+            0x00080000, 0x00100000, 0x00200000, 0x00400000, 0x02000000, 0x04000000,
+            0x00008000
+        ];
+
+        for (var i = 0; i < flagMasks.Length; i++)
         {
-            var fParties = new Text(Path.Combine(Common.InputPath, "parties.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_parties.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Parties);
-            fParties.GetString();
-            var iParties = fParties.GetInt();
-            fParties.GetInt();
-            for (int i = 0; i < iParties; i++)
+            var mask = flagMasks[i];
+            if ((flag & mask) != mask)
+                continue;
+
+            if (hasAny)
+                writer.Write((byte)'|');
+            hasAny = true;
+
+            switch (i)
             {
-                fParties.GetInt(); fParties.GetInt(); fParties.GetInt();
-                fSource.Write(" (\"{0}\", \"{1}\", {2}", fParties.GetWord().Remove(0, 2), fParties.GetWord().Replace('_', ' '), DecompileFlags(fParties.GetDWord()));
-
-                var iMenu = fParties.GetInt();
-                fSource.Write(", {0}", iMenu == 0 ? "no_menu" : "mnu_" + Common.Menus[iMenu]);
-
-                var iParty = fParties.GetInt();
-                fSource.Write(", {0}", iParty == 0 ? "pt_none" : "pt_" + Common.PTemps[iParty]);
-
-                var iFaction = fParties.GetInt();
-                fSource.Write(", {0}", iFaction < Common.Factions.Count ? "fac_" + Common.Factions[iFaction] : iFaction.ToString(CultureInfo.GetCultureInfo("en-US")));
-
-                var iPersonality = fParties.GetInt(); fParties.GetInt(); 
-                fSource.Write(", {0}", iPersonality);
-
-                var iAIbehaviour = fParties.GetInt(); fParties.GetInt(); 
-                string[] strAIbehaviours = { "ai_bhvr_hold", "ai_bhvr_travel_to_party", "ai_bhvr_patrol_location", "ai_bhvr_patrol_party",
-			    "ai_bhvr_attack_party", "ai_bhvr_avoid_party", "ai_bhvr_travel_to_point", "ai_bhvr_negotiate_party", "ai_bhvr_in_town",
-			    "ai_bhvr_travel_to_ship", "ai_bhvr_escort_party", "ai_bhvr_driven_by_party" };
-                fSource.Write(", {0}", iAIbehaviour <= 11 ? strAIbehaviours[iAIbehaviour] : iAIbehaviour.ToString(CultureInfo.GetCultureInfo("en-US")));
-
-                var iAITargetParty = fParties.GetInt(); 
-                fSource.Write(", {0}", iAITargetParty);
-
-                double dX = fParties.GetDouble(), dY = fParties.GetDouble(); 
-                fSource.Write(", ({0}, {1}), [", dX.ToString(CultureInfo.GetCultureInfo("en-US")), dY.ToString(CultureInfo.GetCultureInfo("en-US")));
-                fParties.GetDouble(); fParties.GetDouble(); fParties.GetDouble(); fParties.GetDouble(); fParties.GetDouble();
-
-                var iRecords = fParties.GetInt();
-                for (int j = 0; j < iRecords; j++)
-                {
-                    var iTroop = fParties.GetInt();
-                    var iNumTroops = fParties.GetInt(); fParties.GetInt();
-                    var iFlag = fParties.GetInt();
-                    fSource.Write("(trp_{0}, {1}, {2}){3}", iTroop < Common.Troops.Count ? "trp_" + Common.Troops[iTroop] : iTroop.ToString(CultureInfo.GetCultureInfo("en-US")), iNumTroops, iFlag == 1 ? "pmf_is_prisoner" : "0", j == (iRecords - 1) ? "" : ",");
-                }
-                fSource.Write("]");
-                var dAngle = fParties.GetDouble();
-                if (Math.Abs(dAngle) > 0.0000001)
-                {
-                    fSource.Write(", {0}", Math.Round(dAngle * (180 / Math.PI)).ToString(CultureInfo.GetCultureInfo("en-US")));
-                }
-
-                fSource.WriteLine("),");
+                case 0: writer.Write("pf_town"u8); break;
+                case 1: writer.Write("pf_castle"u8); break;
+                case 2: writer.Write("pf_village"u8); break;
+                case 3: writer.Write("pf_disabled"u8); break;
+                case 4: writer.Write("pf_is_ship"u8); break;
+                case 5: writer.Write("pf_is_static"u8); break;
+                case 6: writer.Write("pf_label_medium"u8); break;
+                case 7: writer.Write("pf_label_large"u8); break;
+                case 8: writer.Write("pf_always_visible"u8); break;
+                case 9: writer.Write("pf_default_behavior"u8); break;
+                case 10: writer.Write("pf_auto_remove_in_town"u8); break;
+                case 11: writer.Write("pf_quest_party"u8); break;
+                case 12: writer.Write("pf_no_label"u8); break;
+                case 13: writer.Write("pf_limit_members"u8); break;
+                case 14: writer.Write("pf_hide_defenders"u8); break;
+                case 15: writer.Write("pf_show_faction"u8); break;
+                case 16: writer.Write("pf_dont_attack_civilians"u8); break;
+                case 17: writer.Write("pf_civilian"u8); break;
+                case 18: writer.Write("pf_dont_send_to_clients"u8); break;
             }
-            fSource.Write("]");
-            fSource.Close();
-            fParties.Close();
+            flag ^= mask;
+        }
 
-            Common.GenerateId("ID_parties.py", Common.Parties, "p");
+        if (!hasAny)
+            writer.Write((byte)'0');
+    }
+
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("parties.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_parties.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Parties);
+
+        reader.SkipLine(); // "partiesfile version 1"
+        var count = reader.ReadInt32();
+        reader.SkipLexem();
+
+        var parties = new byte[count][];
+        var menusList = ctx.Menus;
+        var ptempsList = ctx.PTemps;
+        var factionsList = ctx.Factions;
+        var troopsList = ctx.Troops;
+
+        for (var i = 0; i < count; i++)
+        {
+            reader.SkipLexem();
+            reader.SkipLexem();
+            reader.SkipLexem();
+
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId) ||
+                !reader.ReadLexem(out ReadOnlySpan<byte> rawName))
+                break;
+
+            var idSpan = rawId.Length > 2 ? rawId[2..] : rawId;
+            parties[i] = idSpan.ToArray();
+
+            var flag = reader.ReadUInt32();
+
+            writer.Write(" (\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", \""u8);
+            writer.WriteReplacedEscaped(rawName, (byte)'_', (byte)' ');
+            writer.Write("\", "u8);
+            WriteFlags(ctx, writer, flag);
+
+            var menuIdx = reader.ReadInt32();
+            writer.Write(", "u8);
+            if (menuIdx == 0)
+            {
+                writer.Write("no_menu"u8);
+            }
+            else if ((uint)menuIdx < (uint)menusList.Count)
+            {
+                writer.Write("mnu_"u8);
+                writer.Write(menusList[menuIdx]);
+            }
+            else
+            {
+                writer.Write(menuIdx);
+            }
+
+            var partyTemplateIdx = reader.ReadInt32();
+            writer.Write(", "u8);
+            if (partyTemplateIdx == 0)
+            {
+                writer.Write("pt_none"u8);
+            }
+            else if ((uint)partyTemplateIdx < (uint)ptempsList.Count)
+            {
+                writer.Write("pt_"u8);
+                writer.Write(ptempsList[partyTemplateIdx]);
+            }
+            else
+            {
+                writer.Write(partyTemplateIdx);
+            }
+
+            var factionIdx = reader.ReadInt32();
+            writer.Write(", "u8);
+            if ((uint)factionIdx < (uint)factionsList.Count)
+            {
+                writer.Write("fac_"u8);
+                writer.Write(factionsList[factionIdx]);
+            }
+            else
+            {
+                writer.Write(factionIdx);
+            }
+
+            var personality = reader.ReadInt32();
+            reader.SkipLexem();
+            writer.Write(", "u8);
+            writer.Write(personality);
+
+            var aiBehaviour = reader.ReadInt32();
+            reader.SkipLexem();
+            writer.Write(", "u8);
+            switch (aiBehaviour)
+            {
+                case 0: writer.Write("ai_bhvr_hold"u8); break;
+                case 1: writer.Write("ai_bhvr_travel_to_party"u8); break;
+                case 2: writer.Write("ai_bhvr_patrol_location"u8); break;
+                case 3: writer.Write("ai_bhvr_patrol_party"u8); break;
+                case 4: writer.Write("ai_bhvr_attack_party"u8); break;
+                case 5: writer.Write("ai_bhvr_avoid_party"u8); break;
+                case 6: writer.Write("ai_bhvr_travel_to_point"u8); break;
+                case 7: writer.Write("ai_bhvr_negotiate_party"u8); break;
+                case 8: writer.Write("ai_bhvr_in_town"u8); break;
+                case 9: writer.Write("ai_bhvr_travel_to_ship"u8); break;
+                case 10: writer.Write("ai_bhvr_escort_party"u8); break;
+                case 11: writer.Write("ai_bhvr_driven_by_party"u8); break;
+                default: writer.Write(aiBehaviour); break;
+            }
+
+            var aiTargetParty = reader.ReadInt32();
+            writer.Write(", "u8);
+            writer.Write(aiTargetParty);
+
+            var x = reader.ReadDouble();
+            var y = reader.ReadDouble();
+            writer.Write(", ("u8);
+            writer.Write(x);
+            writer.Write(", "u8);
+            writer.Write(y);
+            writer.Write("), ["u8);
+
+            for (var k = 0; k < 5; k++)
+                reader.SkipLexem();
+
+            var recordsCount = reader.ReadInt32();
+            for (var j = 0; j < recordsCount; j++)
+            {
+                var troopIdx = reader.ReadInt32();
+                var numTroops = reader.ReadInt32();
+                reader.SkipLexem();
+                var memberFlag = reader.ReadInt32();
+
+                writer.Write((byte)'(');
+                if ((uint)troopIdx < (uint)troopsList.Count)
+                {
+                    writer.Write("trp_"u8);
+                    writer.Write(troopsList[troopIdx]);
+                }
+                else
+                {
+                    writer.Write(troopIdx);
+                }
+
+                writer.Write(", "u8);
+                writer.Write(numTroops);
+                writer.Write(memberFlag == 1 ? ", pmf_is_prisoner)"u8 : ", 0)"u8);
+
+                if (j != recordsCount - 1)
+                    writer.Write((byte)',');
+            }
+
+            writer.Write((byte)']');
+
+            var angle = reader.ReadDouble();
+            if (Math.Abs(angle) > 0.0000001)
+            {
+                writer.Write(", "u8);
+                writer.Write(Math.Round(angle * (180.0 / Math.PI)));
+            }
+
+            writer.WriteLine("),"u8);
+        }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_parties.py", parties, "p"u8);
+        return parties;
+    }
+
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
+
+    public static void WriteAiBehavior(Utf8FileWriter writer, int aiBehaviour)
+    {
+        switch (aiBehaviour)
+        {
+            case 0: writer.Write("ai_bhvr_hold"u8); break;
+            case 1: writer.Write("ai_bhvr_travel_to_party"u8); break;
+            case 2: writer.Write("ai_bhvr_patrol_location"u8); break;
+            case 3: writer.Write("ai_bhvr_patrol_party"u8); break;
+            case 4: writer.Write("ai_bhvr_attack_party"u8); break;
+            case 5: writer.Write("ai_bhvr_avoid_party"u8); break;
+            case 6: writer.Write("ai_bhvr_travel_to_point"u8); break;
+            case 7: writer.Write("ai_bhvr_negotiate_party"u8); break;
+            case 8: writer.Write("ai_bhvr_in_town"u8); break;
+            case 9: writer.Write("ai_bhvr_travel_to_ship"u8); break;
+            case 10: writer.Write("ai_bhvr_escort_party"u8); break;
+            case 11: writer.Write("ai_bhvr_driven_by_party"u8); break;
+            default: writer.Write(aiBehaviour); break;
         }
     }
 }

@@ -1,58 +1,77 @@
-﻿using System;
-using System.Globalization;
+﻿using Decomp.Core.IO;
+using System;
+using System.Collections.Generic;
 using System.IO;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class Strings
 {
-    public static class Strings
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("strings.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        reader.SkipLine(); // "stringsfile version 1"
+        var count = reader.ReadInt32();
+
+        var strings = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "strings.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
 
-            var fId = new Win32FileReader(Path.Combine(Common.InputPath, "strings.txt"));
-            fId.ReadLine();
-            int n = Convert.ToInt32(fId.ReadLine(), CultureInfo.GetCultureInfo("en-US"));
-            var aStrings = new string[n];
-            for (int i = 0; i < n; i++)
-            {
-                var str = fId.ReadLine();
-                if (str != null)
-                    aStrings[i] = str.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[0].Remove(0, 4);
-            }
-            fId.Close();
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId;
+            strings[i] = idSpan.ToArray();
 
-            return aStrings;
+            // We skip the second token (the text of the line)
+            reader.SkipLexem();
         }
-        
-        public static void Decompile()
-        {
-            var fStrings = new Text(Path.Combine(Common.InputPath, "strings.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_strings.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Strings);
-            fStrings.GetString();
-            int iStrings = Convert.ToInt32(fStrings.GetString(), CultureInfo.GetCultureInfo("en-US")); //fStrings.GetInt();
 
-            for (int s = 0; s < iStrings; s++)
-            {
-                var str = fStrings.GetString();
-                if(str == null) continue;
-                var strDataArray = str.Split(new []{ ' ' }, StringSplitOptions.RemoveEmptyEntries); //.st
-                //string strID = fStrings.GetWord();
-                //string strText = fStrings.GetWord();
-                var strId = strDataArray[0];
-                var strText = strDataArray[1];
-                //Console.WriteLine($@"process {s} = ""{strID}""");
-                fSource.WriteLine("  (\"{0}\", \"{1}\"),", strId.Remove(0, 4), strText.Replace('_', ' '));
-                //fSource.Close();
-            }
-
-            fSource.Write("]");
-            fSource.Close();
-            fStrings.Close();
-
-            Common.GenerateId("ID_strings.py", Common.Strings, "str");
-        }
+        return strings;
     }
+
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("strings.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_strings.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Strings);
+
+        reader.ReadLine(out ReadOnlySpan<byte> _); // "stringsfile version 1"
+        var count = reader.ReadInt32();
+
+        var strings = new byte[count][];
+
+        for (var s = 0; s < count; s++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId) ||
+                !reader.ReadLexem(out ReadOnlySpan<byte> rawText))
+                break;
+
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId;
+            strings[s] = idSpan.ToArray();
+
+            writer.Write("  (\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", \""u8);
+            writer.WriteReplacedEscaped(rawText, (byte)'_', (byte)' ');
+            writer.WriteLine("\"),"u8);
+        }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_strings.py", strings, "str"u8);
+
+        return strings;
+    }
+
+    // Retained for backward compatibility, in case it is called directly
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
 }

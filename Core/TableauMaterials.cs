@@ -1,48 +1,93 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
+using Decomp.Core.IO;
+using Decomp.Core.Operators;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class TableauMaterials
 {
-    public static class TableauMaterials
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("tableau_materials.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        var count = reader.ReadInt32();
+
+        var tableaus = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "tableau_materials.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
 
-            var fId = new Win32FileReader(Path.Combine(Common.InputPath, "tableau_materials.txt"));
-            int n = Convert.ToInt32(fId.ReadLine(), CultureInfo.GetCultureInfo("en-US"));
-            var aTableauMateriales = new string[n];
-            for (int i = 0; i < n; i++)
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId; // cut "tab_"
+            tableaus[i] = idSpan.ToArray();
+
+            // skip flags, sample_material_name, and 6 int-parameters (8 lexems)
+            for (var j = 0; j < 8; j++)
+                reader.SkipLexem();
+
+            var recordsCount = reader.ReadInt32();
+            for (var r = 0; r < recordsCount; r++)
             {
-                var str = fId.ReadLine();
-                if (str != null) aTableauMateriales[i] = str.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[0].Remove(0, 4);
+                reader.SkipLexem(); // opcode
+                var paramsCount = reader.ReadInt32();
+                for (var p = 0; p < paramsCount; p++)
+                    reader.SkipLexem();
             }
-            fId.Close();
-
-            return aTableauMateriales;
         }
 
-        public static void Decompile()
-        {
-            var fTableaus = new Text(Path.Combine(Common.InputPath, "tableau_materials.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_tableau_materials.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.TableauMaterials);
-            int iCount = fTableaus.GetInt();
+        return tableaus;
+    }
 
-            for (int i = 0; i < iCount; i++)
+    public static void Decompile(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("tableau_materials.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_tableau_materials.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.TableauMaterials);
+
+        var count = reader.ReadInt32();
+
+        for (var i = 0; i < count; i++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
+
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId;
+            var flags = reader.ReadUInt32();
+            reader.ReadLexem(out ReadOnlySpan<byte> materialName);
+
+            writer.Write("  (\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", "u8);
+            writer.Write(flags);
+            writer.Write(", \""u8);
+            writer.Write(materialName);
+            writer.Write("\", "u8);
+
+            for (var j = 0; j < 6; j++)
             {
-                fSource.Write("  (\"{0}\", {1}, \"{2}\", ", fTableaus.GetWord().Remove(0, 4), fTableaus.GetDWord(), fTableaus.GetWord());
-                for (int j = 0; j < 6; j++) fSource.Write(" {0},", fTableaus.GetInt());
-                fSource.WriteLine("\r\n  [");
-                Common.PrintStatement(ref fTableaus, ref fSource, fTableaus.GetInt(), "    ");
-                fSource.WriteLine("  ]),\r\n");
+                writer.Write((byte)' ');
+                writer.Write(reader.ReadInt32());
+                writer.Write((byte)',');
             }
-            fSource.Write("]");
-            fSource.Close();
-            fTableaus.Close();
-            Common.GenerateId("ID_tableau_materials.py", Common.Tableaus, "tableau");
+
+            writer.WriteLine("\n  ["u8);
+            var recordsCount = reader.ReadInt32();
+            ctx.PrintStatement(reader, writer, recordsCount, "    "u8);
+            writer.WriteLine("  ]),\n"u8);
         }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_tableau_materials.py", ctx.Tableaus, "tableau"u8);
     }
 }

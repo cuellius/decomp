@@ -1,55 +1,101 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
+using Decomp.Core.IO;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class Quests
 {
-    public static class Quests
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("quests.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        reader.SkipLine(); // "questsfile version 1"
+        var count = reader.ReadInt32();
+
+        var quests = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "quests.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
 
-            var fId = new Win32FileReader(Path.Combine(Common.InputPath, "quests.txt"));
-            fId.ReadLine();
-            int n = Convert.ToInt32(fId.ReadLine(), CultureInfo.GetCultureInfo("en-US"));
-            var aQuests = new string[n];
-            for (int i = 0; i < n; i++)
-            {
-                var str = fId.ReadLine();
-                if (str != null)
-                    aQuests[i] = str.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[0].Remove(0, 4);
-            }
-            fId.Close();
-
-            return aQuests;
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId;
+            quests[i] = idSpan.ToArray();
+            reader.SkipLine(); // Skip the remainder of the quest line
         }
 
-        public static string DecompileFlags(int iFlag) => iFlag switch
+        return quests;
+    }
+
+    public static void WriteFlags(Utf8FileWriter writer, int flag)
+    {
+        switch (flag)
         {
-            0x00000001 => "qf_show_progression",
-            0x00000002 => "qf_random_quest",
-            0x00000003 => "qf_show_progression|qf_random_quest",
-            _ => "0",
-        };
-
-        public static void Decompile()
-        {
-            var fQuests = new Text(Path.Combine(Common.InputPath, "quests.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_quests.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Quests);
-            fQuests.GetString();
-            int iQuests = fQuests.GetInt();
-
-            for (int iQuest = 0; iQuest < iQuests; iQuest++)
-                fSource.WriteLine("  (\"{0}\", \"{1}\", {2}, \"{3}\"),", fQuests.GetWord().Remove(0, 4), fQuests.GetWord().Replace('_', ' '), DecompileFlags(fQuests.GetInt()), fQuests.GetWord().Replace('_', ' '));
-
-            fSource.Write("]");
-            fSource.Close();
-            fQuests.Close();
-
-            Common.GenerateId("ID_quests.py", Common.Quests, "qst");
+            case 0x00000001:
+                writer.Write("qf_show_progression"u8);
+                break;
+            case 0x00000002:
+                writer.Write("qf_random_quest"u8);
+                break;
+            case 0x00000003:
+                writer.Write("qf_show_progression|qf_random_quest"u8);
+                break;
+            default:
+                writer.Write(flag);
+                break;
         }
     }
+
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("quests.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_quests.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Quests);
+
+        reader.SkipLine(); // "questsfile version 1"
+        var count = reader.ReadInt32();
+
+        var quests = new byte[count][];
+
+        for (var q = 0; q < count; q++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId) ||
+                !reader.ReadLexem(out ReadOnlySpan<byte> rawName))
+                break;
+
+            var flags = reader.ReadInt32();
+
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawDesc))
+                break;
+
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId;
+            quests[q] = idSpan.ToArray();
+
+            writer.Write("  (\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", \""u8);
+            writer.WriteReplacedEscaped(rawName, (byte)'_', (byte)' ');
+            writer.Write("\", "u8);
+            WriteFlags(writer, flags);
+            writer.Write(", \""u8);
+            writer.WriteReplacedEscaped(rawDesc, (byte)'_', (byte)' ');
+            writer.WriteLine("\"),"u8);
+        }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_quests.py", quests, "qst"u8);
+        return quests;
+    }
+
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
 }

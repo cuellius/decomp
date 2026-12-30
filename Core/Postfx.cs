@@ -1,45 +1,86 @@
-﻿using System.Globalization;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using Decomp.Core.IO;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class Postfx
 {
-    public static class Postfx
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
     {
-        public static void Decompile()
+        // ReSharper disable StringLiteralTypo
+        var inputPath = ctx.ResolveFullFilePath("postfx.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_postfx.py");
+        // ReSharper restore StringLiteralTypo
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Postfx);
+
+        reader.SkipLine(); // "postfx_paramsfile version 1"
+        var count = reader.ReadInt32();
+        var postfxList = new byte[count][];
+
+        for (var i = 0; i < count; i++)
         {
-            var fPostfx = new Text(Path.Combine(Common.InputPath, "postfx.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_postfx.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Postfx);
-            fPostfx.GetString();
-            int iPostFXs = fPostfx.GetInt();
-            var postfxList = new string[iPostFXs];
-            for (int i = 0; i < iPostFXs; i++)
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
+
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId; // cut "pfx_"
+            postfxList[i] = idSpan.ToArray();
+
+            writer.Write("  (\""u8);
+            writer.Write(idSpan);
+            writer.Write((byte)'"');
+
+            var flag = reader.ReadUInt32();
+            if (flag == 1)
             {
-                postfxList[i] = fPostfx.GetWord().Remove(0, 4);
-                fSource.Write("  (\"{0}\"", postfxList[i]);
-
-                var dwFlag = fPostfx.GetDWord();
-                if (dwFlag == 1)
-                    fSource.Write(", fxf_highhdr");
-                else
-                    fSource.Write(", {0}", dwFlag);
-
-                var iOpType = fPostfx.GetInt();
-                fSource.Write(", {0},", iOpType);
-                for (int p = 0; p < 3; p++)
-                {
-                    double d1 = fPostfx.GetDouble(), d2 = fPostfx.GetDouble(), d3 = fPostfx.GetDouble(), d4 = fPostfx.GetDouble();
-                    fSource.Write(" [{0}, {1}, {2}, {3}]{4}", d1.ToString(CultureInfo.GetCultureInfo("en-US")), d2.ToString(CultureInfo.GetCultureInfo("en-US")), 
-                        d3.ToString(CultureInfo.GetCultureInfo("en-US")), d4.ToString(CultureInfo.GetCultureInfo("en-US")), p < 2 ? "," : "");
-                }
-                fSource.WriteLine("),");
+                writer.Write(", fxf_highhdr"u8);
             }
-            fSource.Write("]");
-            fSource.Close();
-            fPostfx.Close();
+            else
+            {
+                writer.Write(", "u8);
+                writer.Write(flag);
+            }
 
-            Common.GenerateId("ID_postfx_params.py", postfxList, "pfx");
+            var opType = reader.ReadInt32();
+            writer.Write(", "u8);
+            writer.Write(opType);
+            writer.Write((byte)',');
+
+            for (var p = 0; p < 3; p++)
+            {
+                var d1 = reader.ReadDouble();
+                var d2 = reader.ReadDouble();
+                var d3 = reader.ReadDouble();
+                var d4 = reader.ReadDouble();
+
+                writer.Write(" ["u8);
+                writer.Write(d1);
+                writer.Write(", "u8);
+                writer.Write(d2);
+                writer.Write(", "u8);
+                writer.Write(d3);
+                writer.Write(", "u8);
+                writer.Write(d4);
+                writer.Write((byte)']');
+                if (p < 2)
+                    writer.Write((byte)',');
+            }
+
+            writer.WriteLine("),"u8);
         }
+
+        writer.Write((byte)']');
+
+        // ReSharper disable once StringLiteralTypo
+        ctx.GenerateId("ID_postfx_params.py", postfxList, "pfx"u8);
+        return postfxList;
     }
+
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
 }

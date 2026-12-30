@@ -1,0 +1,52 @@
+# ==========================================
+# .NET / C# / Visual Studio / Rider / VS Code
+# ==========================================
+[Bb]in/
+[Oo]bj/
+publish/
+artifacts/
+TestResults/
+*.user
+*.csproj.user
+*.DotSettings
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+Releases/
+
+# ==========================================
+# C / C++ / CMake / MuPDF 
+# ==========================================
+*.o
+*.obj
+*.a
+*.lib
+*.la
+*.lo
+*.exp
+*.pdb
+*.ilk
+
+# ==========================================
+# OS metadata & cache files (Windows / macOS)
+# ==========================================
+*:Zone.Identifier
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+._*
+*.swp
+*.swo
+*.bak
+*.tmp

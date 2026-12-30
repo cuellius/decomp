@@ -1,125 +1,200 @@
-﻿using System;
-using System.Globalization;
+﻿using Decomp.Core.IO;
+using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Text;
-using DWORD = System.UInt32;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class Scenes
 {
-    public static class Scenes
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("scenes.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        reader.SkipLine(); // "scenesfile version 1"
+        var count = reader.ReadInt32();
+
+        var scenes = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "scenes.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
 
-            var fId = new Text(Path.Combine(Common.InputPath, "scenes.txt"));
-            fId.GetString();
-            int n = fId.GetInt();
-            var aScenes = new string[n];
-            for (int i = 0; i < n; i++)
-            {
-                aScenes[i] = fId.GetWord().Remove(0, 4);
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId;
+            scenes[i] = idSpan.ToArray();
 
-                for (int j = 0; j < 10; j++) fId.GetWord();
+            // skip 10 fields of the scene header
+            for (var j = 0; j < 10; j++)
+                reader.SkipLexem();
 
-                int iPassages = fId.GetInt();
-                for (int j = 0; j < iPassages; j++) fId.GetWord();
+            // skip passages
+            var passagesCount = reader.ReadInt32();
+            for (var j = 0; j < passagesCount; j++)
+                reader.SkipLexem();
 
-                int iChestTroops = fId.GetInt();
-                for (int j = 0; j < iChestTroops; j++) fId.GetWord();
+            // skip chests
+            var chestTroopsCount = reader.ReadInt32();
+            for (var j = 0; j < chestTroopsCount; j++)
+                reader.SkipLexem();
 
-                fId.GetWord();
-            }
-            fId.Close();
-
-            return aScenes;
+            // skip terrain code
+            reader.SkipLexem();
         }
 
-        public static string DecompileFlags(DWORD dwFlag)
+        return scenes;
+    }
+
+    public static void WriteFlags(Utf8FileWriter writer, uint flag)
+    {
+        ReadOnlySpan<uint> flagMasks = [0x00000001, 0x00000002, 0x00000100, 0x00000200, 0x00000400, 0x00000800, 0x00001000];
+        var hasAny = false;
+
+        for (var i = 0; i < flagMasks.Length; i++)
         {
-            var sbFlag = new StringBuilder(32);
-            string[] strFlags = { "sf_indoors", "sf_force_skybox", "sf_generate", "sf_randomize", "sf_auto_entry_points", "sf_no_horses", "sf_muddy_water" };
-            DWORD[] dwFlags = { 0x00000001, 0x00000002, 0x00000100, 0x00000200, 0x00000400, 0x00000800, 0x00001000 };
-            
-            for (int i = 0; i < dwFlags.Length; i++)
+            if ((flag & flagMasks[i]) == 0)
+                continue;
+
+            if (hasAny)
+                writer.Write((byte)'|');
+            hasAny = true;
+
+            switch (i)
             {
-                if ((dwFlag & dwFlags[i]) == 0) continue;
-                sbFlag.Append(strFlags[i]);
-                sbFlag.Append('|');
+                case 0: writer.Write("sf_indoors"u8); break;
+                case 1: writer.Write("sf_force_skybox"u8); break;
+                case 2: writer.Write("sf_generate"u8); break;
+                case 3: writer.Write("sf_randomize"u8); break;
+                case 4: writer.Write("sf_auto_entry_points"u8); break;
+                case 5: writer.Write("sf_no_horses"u8); break;
+                case 6: writer.Write("sf_muddy_water"u8); break;
             }
-
-            if (sbFlag.Length == 0)
-                sbFlag.Append('0');
-            else
-                sbFlag.Length--;
-
-            return sbFlag.ToString();
         }
 
-        public static void Decompile()
+        if (!hasAny)
+            writer.Write((byte)'0');
+    }
+    
+    public static void Decompile(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("scenes.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_scenes.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Scenes);
+
+        reader.SkipLine(); // "scenesfile version 1"
+        var count = reader.ReadInt32();
+
+        var scenesList = ctx.Scenes;
+        var troopsList = ctx.Troops;
+
+        for (var s = 0; s < count; s++)
         {
-            var fScenes = new Text(Path.Combine(Common.InputPath, "scenes.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_scenes.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Scenes);
-            fScenes.GetString();
-            int iScenes = fScenes.GetInt();
+            reader.SkipLexem(); // "scn_..."
+            reader.ReadLexem(out ReadOnlySpan<byte> sceneName);
 
-            for (int iS = 0; iS < iScenes; iS++)
+            writer.Write(" (\""u8);
+            writer.Write(sceneName);
+            writer.Write("\", "u8);
+
+            var flag = reader.ReadUInt32();
+            WriteFlags(writer, flag);
+
+            reader.ReadLexem(out ReadOnlySpan<byte> meshName);
+            reader.ReadLexem(out ReadOnlySpan<byte> bodyName);
+
+            writer.Write(", \""u8);
+            writer.Write(meshName);
+            writer.Write("\", \""u8);
+            writer.Write(bodyName);
+            writer.Write("\", ("u8);
+
+            var minX = reader.ReadDouble();
+            var minY = reader.ReadDouble();
+            writer.Write(minX);
+            writer.Write(", "u8);
+            writer.Write(minY);
+            writer.Write("), ("u8);
+
+            var maxX = reader.ReadDouble();
+            var maxY = reader.ReadDouble();
+            writer.Write(maxX);
+            writer.Write(", "u8);
+            writer.Write(maxY);
+            writer.Write("), "u8);
+
+            var waterLevel = reader.ReadDouble();
+            reader.ReadLexem(out ReadOnlySpan<byte> terrainBorders);
+
+            writer.Write(waterLevel);
+            writer.Write(", \""u8);
+            writer.Write(terrainBorders);
+            writer.Write("\",["u8);
+
+            var passagesCount = reader.ReadInt32();
+            for (var i = 0; i < passagesCount; i++)
             {
-                fScenes.GetWord();
-                fSource.Write(" (\"{0}\"", fScenes.GetWord());
-
-                var dwFlag = fScenes.GetDWord();
-                fSource.Write(", {0}, \"{1}\", \"{2}\"", DecompileFlags(dwFlag), fScenes.GetWord(), fScenes.GetWord());
-
-                double d1 = fScenes.GetDouble(), d2 = fScenes.GetDouble();
-                fSource.Write(", ({0}, {1})", d1.ToString(CultureInfo.GetCultureInfo("en-US")), d2.ToString(CultureInfo.GetCultureInfo("en-US")));
-                d1 = fScenes.GetDouble(); d2 = fScenes.GetDouble();
-                fSource.Write(", ({0}, {1})", d1.ToString(CultureInfo.GetCultureInfo("en-US")), d2.ToString(CultureInfo.GetCultureInfo("en-US")));
-
-                fSource.Write(", {0}, \"{1}\",[", fScenes.GetDouble().ToString(CultureInfo.GetCultureInfo("en-US")), fScenes.GetWord());
-
-                int iPassages = fScenes.GetInt();
-                for (int i = 0; i < iPassages; i++)
+                var targetScene = reader.ReadInt32();
+                if (targetScene == 100000)
                 {
-                    int iScene = fScenes.GetInt();
-                    if (iScene == 100000)
-                        fSource.Write("\"exit\"");
-                    //else if (iScene == 0)
-                    //    fprintf(g_fOutput, "\"\"");
-                    else
-                        fSource.Write("{0}", iScene < Common.Scenes.Count ? '"' + Common.Scenes[iScene] + '"' : iScene.ToString(CultureInfo.GetCultureInfo("en-US")));
-                    if (i < iPassages - 1)
-                        fSource.Write(", ");
+                    writer.Write("\"exit\""u8);
                 }
-                fSource.Write("], [");
-
-                int iChestTroops = fScenes.GetInt();
-
-                for (int i = 0; i < iChestTroops; i++)
+                else if ((uint)targetScene < (uint)scenesList.Count)
                 {
-                    int iTroop = fScenes.GetInt();
-                    if (iTroop < Common.Troops.Count)
-                        fSource.Write("\"{0}\"", Common.Troops[iTroop]);
-                    else
-                        fSource.Write("{0}", iTroop);
-                    if (i < iChestTroops - 1)
-                        fSource.Write(", ");
+                    writer.Write((byte)'"');
+                    writer.Write(scenesList[targetScene]);
+                    writer.Write((byte)'"');
                 }
-                fSource.Write("]");
+                else
+                {
+                    writer.Write(targetScene);
+                }
 
-                var strTerrain = fScenes.GetWord();
-                if (strTerrain != "0") 
-                    fSource.Write(", \"{0}\"", strTerrain);
-
-                fSource.WriteLine("),");
+                if (i < passagesCount - 1)
+                    writer.Write(", "u8);
             }
-            fSource.Write("]");
-            fSource.Close();
-            fScenes.Close();
 
-            Common.GenerateId("ID_scenes.py", Common.Scenes, "scn");
+            writer.Write("], ["u8);
+
+            var chestTroopsCount = reader.ReadInt32();
+            for (var i = 0; i < chestTroopsCount; i++)
+            {
+                var troopIdx = reader.ReadInt32();
+                if ((uint)troopIdx < (uint)troopsList.Count)
+                {
+                    writer.Write((byte)'"');
+                    writer.Write(troopsList[troopIdx]);
+                    writer.Write((byte)'"');
+                }
+                else
+                {
+                    writer.Write(troopIdx);
+                }
+
+                if (i < chestTroopsCount - 1)
+                    writer.Write(", "u8);
+            }
+
+            writer.Write((byte)']');
+
+            if (reader.ReadLexem(out ReadOnlySpan<byte> terrainCode) && terrainCode is not [(byte)'0'])
+            {
+                writer.Write(", \""u8);
+                writer.Write(terrainCode);
+                writer.Write((byte)'"');
+            }
+
+            writer.WriteLine("),"u8);
         }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_scenes.py", ctx.Scenes, "scn"u8);
     }
 }

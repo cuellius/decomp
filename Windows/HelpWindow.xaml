@@ -4,8 +4,25 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="{DynamicResource LocalizationHelp}" Icon="Images/help.png" Style="{StaticResource VS2012WindowToolStyle}" ResizeMode="CanMinimize" Height="342" Width="585">
+        UseLayoutRounding="True"
+        ShowInTaskbar="False"
+        Title="{DynamicResource LocalizationHelp}" Style="{StaticResource VS2012WindowStyle}" ResizeMode="NoResize" Height="409" Width="696">
+
     <Window.Resources>
+        <DrawingImage x:Key="HelpIconImage">
+            <DrawingImage.Drawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,16,16" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <!-- ReSharper disable once MarkupAttributeTypo -->
+                        <VisualBrush Stretch="Uniform" Visual="{StaticResource HelpIconViewbox}"/>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+
         <Style x:Key="NavigationButton" TargetType="Button">
             <Setter Property="Template">
                 <Setter.Value>
@@ -29,6 +46,11 @@
             </Setter>
         </Style>
     </Window.Resources>
+
+    <Window.Icon>
+        <StaticResource ResourceKey="HelpIconImage" />
+    </Window.Icon>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
@@ -48,25 +70,23 @@
                 <ColumnDefinition Width="432*"/>
             </Grid.ColumnDefinitions>
             <StackPanel Name="ButtonsStackPanel">
-                <Button Name="GeneralButton" Click="GeneralButtonClick" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationGeneral}" Height="50"></Button>
-                <Button Click="UseButtonClick" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationUsing}" Height="50"></Button>
-                <Button Click="DifferencesButtonClick" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationDifferences}" Height="50"></Button>
-                <Button Click="CompilationButtonClick" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationCompilation}" Height="50"></Button>
-                <Button Click="WarningMessageButtonClick" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationWarningMessage}" Height="50"></Button>
+                <Button Name="GeneralButton" Tag="LocalizationGeneralFlowDocument" Click="HelpSectionButtonClick" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationGeneral}" Height="50"></Button>
+                <Button Click="HelpSectionButtonClick" Tag="LocalizationUsingFlowDocument" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationUsing}" Height="50"></Button>
+                <Button Click="HelpSectionButtonClick" Tag="LocalizationDifferencesFlowDocument" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationDifferences}" Height="50"></Button>
+                <Button Click="HelpSectionButtonClick" Tag="LocalizationCompilationFlowDocument" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationCompilation}" Height="50"></Button>
+                <Button Click="HelpSectionButtonClick" Tag="LocalizationWarningMessageFlowDocument" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationWarningMessage}" Height="50"></Button>
+
+                <Button Click="LicensesSectionButtonClick" Tag="" Style="{StaticResource NavigationButton}" Content="{DynamicResource LocalizationLicensesAndThirdPartyNotices}" Height="50"></Button>
             </StackPanel>
             <GridSplitter Grid.Column="1" Width="3" VerticalAlignment="Stretch" HorizontalAlignment="Center"></GridSplitter>
             <RichTextBox AutoWordSelection="False" IsDocumentEnabled="True" FontFamily="Segoe UI" VerticalScrollBarVisibility="Auto" FontSize="14" Name="HelpTextBlock" Grid.Column="2" IsReadOnly="True" Margin="0,0,0,0" >
                 <RichTextBox.ContextMenu>
                     <ContextMenu>
-                        <MenuItem Header="{DynamicResource LocalizationCopy}" Command="Copy">
-                            <MenuItem.Icon>
-                                <Image Source="Images/copy.png"></Image>
-                            </MenuItem.Icon>
-                        </MenuItem>
+                        <MenuItem Header="{DynamicResource LocalizationCopy}" Command="Copy" Icon="{StaticResource CopyIconViewbox}"/>
                     </ContextMenu>
                 </RichTextBox.ContextMenu>
             </RichTextBox>
         </Grid>
-        <Button IsDefault="True" Margin="0,10,0,10" Grid.Row="1" Content="OK" Height="24" Width="74" Click="OkButtonClick"></Button>
+        <Button Style="{StaticResource Win11AccentButtonStyle}" IsDefault="True" Margin="0,10,0,10" Grid.Row="1" Content="OK" Height="24" Width="74" Click="OkButtonClick"></Button>
     </Grid>
 </Window>

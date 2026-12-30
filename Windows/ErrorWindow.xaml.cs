@@ -1,81 +1,111 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Media.Animation;
 using System.Windows.Navigation;
+using Decomp.ThirdParty.Ben.Demystifier;
 
-namespace Decomp.Windows
+namespace Decomp.Windows;
+
+public partial class ErrorWindow
 {
-    public partial class ErrorWindow
+    private static readonly List<Window> ErrorWindows = [];
+    public static void CloseAllErrorWindows()
     {
-        private static Window _window;
-        public static void CloseCurrentErrorWindow()
+        foreach (var w in ErrorWindows.ToArray())
         {
-            if (_window == null) return;
-            try { _window.Dispatcher?.Invoke(_window.Close); }
+            try
+            {
+                if (w.Dispatcher.CheckAccess())
+                    w.Close();
+                else
+                    w.Dispatcher.InvokeAsync(w.Close);
+            }
+#pragma warning disable CA1031
             catch
+#pragma warning restore CA1031
             {
                 // ignored
             }
         }
+    }
 
-        public ErrorWindow(Exception exception)
+    public ErrorWindow(Exception exception)
+    {
+        InitializeComponent();
+
+        FatalErrorTextBlock.Inlines.Clear();
+        FatalErrorTextBlock.Inlines.Add(Application.GetResource<string>("LocalizationFatalError"));
+        FatalErrorTextBlock.Inlines.Add(" ");
+        var hyperLink = new Hyperlink { NavigateUri = new Uri("https://github.com/cuellius/decomp/issues") };
+        hyperLink.Inlines.Add("https://github.com/cuellius/decomp/issues");
+        hyperLink.RequestNavigate += BugReportHyperlinkOnRequestNavigate;
+        FatalErrorTextBlock.Inlines.Add(hyperLink);
+        
+        InformationTextBlock.Text = exception?.Demystify().ToString() ?? "";
+    }
+
+    private void InfoOnExpanded(object sender, RoutedEventArgs e)
+    {
+        var animation = new DoubleAnimation
         {
-            InitializeComponent();
-            this.AttachCustomSystemMenu();
-            //FatalErrorTextBlock.Text = (string)XamlServices.Parse("Fatal error in the application. Please report author of the program about error. <Hyperlink NavigateUri=\"http://rusmnb.ru/index.php?topic=17294.0\" RequestNavigate=\"BugRepostHyperlinkOnRequestNavigate\">http://rusmnb.ru/index.php?topic=17294.0</Hyperlink>");
+            From = Height,
+            By = InformationTextBlock.MinHeight,
+            //EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            Duration = TimeSpan.FromSeconds(0.18)
+        };
+        BeginAnimation(HeightProperty, animation);
+    }
 
-            FatalErrorTextBlock.Inlines.Clear();
-            FatalErrorTextBlock.Inlines.Add(Application.GetResource("LocalizationFatalError"));
-            FatalErrorTextBlock.Inlines.Add(" ");
-            var hyperLink = new Hyperlink { NavigateUri = new Uri("http://rusmnb.ru/index.php?topic=17294.0") };
-            hyperLink.Inlines.Add("http://rusmnb.ru/index.php?topic=17294.0");
-            hyperLink.RequestNavigate += BugRepostHyperlinkOnRequestNavigate;
-            FatalErrorTextBlock.Inlines.Add(hyperLink);
+    private void InfoOnCollapsed(object sender, RoutedEventArgs e)
+    {
+        var animation = new DoubleAnimation
+        {
+            From = Height,
+            By = -InformationTextBlock.MinHeight,
+            //EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            Duration = TimeSpan.FromSeconds(0.18)
+        };
+        BeginAnimation(HeightProperty, animation);
+    }
 
-            InformationTextBlock.Text = exception?.ToString() ?? "";
-            SizeChanged += (s, e) =>
-            {
-                if (!e.WidthChanged) return;
-                if (Math.Abs(ActualWidth - 433) > 1e-9) Width = 433;
-            };
+    private void BugReportHyperlinkOnRequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or PlatformNotSupportedException)
+        {
+            NativeClipboard.TrySetText(e.Uri.AbsoluteUri);
+            MessageBox.Show(string.Format(CultureInfo.InvariantCulture, 
+                    Application.GetResource<string>("LocalizationErrorNoBrowser"), e.Uri.AbsoluteUri),
+                System.Windows.Application.Current.MainWindow?.Title ?? "Open Link",
+                MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
-        private void InfoOnExpanded(object sender, RoutedEventArgs e)
-        {
-            var animation = new DoubleAnimation
-            {
-                From = Height,
-                By = InformationTextBlock.MinHeight,
-                Duration = TimeSpan.FromSeconds(0.4)
-            };
-            BeginAnimation(HeightProperty, animation);
-        }
+        e.Handled = true;
+    }
 
-        private void InfoOnCollapsed(object sender, RoutedEventArgs e)
-        {
-            var animation = new DoubleAnimation
-            {
-                From = Height,
-                By = -InformationTextBlock.MinHeight,
-                Duration = TimeSpan.FromSeconds(0.4)
-            };
-            BeginAnimation(HeightProperty, animation);
-        }
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
 
-        private void BugRepostHyperlinkOnRequestNavigate(object sender, RequestNavigateEventArgs e) => Process.Start(e.Uri.ToString());
-
-        protected override void OnClosed(EventArgs e)
+        for (var i = 0; i < ErrorWindows.Count; i++)
         {
-            base.OnClosed(e);
-            _window = null;
+            if (!ReferenceEquals(ErrorWindows[i], this)) continue;
+            ErrorWindows.RemoveAt(i);
+            break;
         }
+    }
 
-        protected override void OnInitialized(EventArgs e)
-        {
-            base.OnInitialized(e);
-            _window = this;
-        }
+    protected override void OnInitialized(EventArgs e)
+    {
+        base.OnInitialized(e);
+        ErrorWindows.Add(this);
     }
 }

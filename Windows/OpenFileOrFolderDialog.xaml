@@ -1,0 +1,85 @@
+﻿<Window x:Class="Decomp.Windows.OpenFileOrFolderDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:Decomp.Windows"
+        xmlns:styles="clr-namespace:Decomp.Windows.Styles"
+        xmlns:controls="clr-namespace:Decomp.Windows.Controls"
+        mc:Ignorable="d"
+        Title="OpenFileOrFolderDialog" Width="850"
+        Height="550"
+        MinWidth="550"
+        MinHeight="380"
+        WindowStartupLocation="CenterOwner"
+        Style="{StaticResource VS2012DialogWindowStyle}"
+        styles:VS2012WindowStyle.ShowMinMaxButtons="False"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        Icon="Images/knight.ico"
+        AllowsTransparency="False"
+        Background="#F5F5F5"
+        >
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        
+        <controls:ExplorerBrowserControl x:Name="BrowserControl"
+                                        Grid.Row="0"
+                                        SelectionConfirmed="OnBrowserSelectionConfirmed" />
+
+            <!-- Bottom selection and button panel -->
+        <Grid Grid.Row="1" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="TargetLabel"
+                       Grid.Column="1"
+                       VerticalAlignment="Center"
+                       Margin="0,0,8,0"
+                       Text="{DynamicResource LocalizationFolder}" />
+
+            <TextBox x:Name="SelectedNameBox"
+                     Style="{StaticResource Win11TextBoxStyle}"
+                     Grid.Column="2"
+                     Height="28"
+                     Padding="3,0"
+                     VerticalContentAlignment="Center"
+                     IsReadOnly="True">
+                <TextBox.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="{DynamicResource LocalizationCopy}" Command="Copy" Icon="{StaticResource CopyIconViewbox}"></MenuItem>
+                    </ContextMenu>
+                </TextBox.ContextMenu>
+            </TextBox>
+
+            <Button x:Name="ConfirmButton"
+                    Grid.Column="3"
+                    MinWidth="95"
+                    Height="28"
+                    Margin="10,0,6,0"
+                    Style="{StaticResource Win11AccentButtonStyle}"
+                    Content="{DynamicResource LocalizationSelect}"
+                    IsDefault="True"
+                    IsEnabled="{Binding CanConfirmSelection, ElementName=BrowserControl}"
+                    Click="OnConfirmClick" />
+
+            <Button Grid.Column="4"
+                    Style="{StaticResource Win11SecondaryButtonStyle}"
+                    MinWidth="95"
+                    Height="28"
+                    Content="{DynamicResource LocalizationCancel}"
+                    IsCancel="True"
+                    Click="OnCancelClick" />
+        </Grid>
+    </Grid>
+</Window>

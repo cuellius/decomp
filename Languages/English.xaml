@@ -1,9 +1,49 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:system="clr-namespace:System;assembly=mscorlib">
+                    xmlns:system="clr-namespace:System;assembly=mscorlib"
+                    xmlns:system1="clr-namespace:System;assembly=System.Runtime">
 
     <system:String x:Key="LocalizationCulture">en-US</system:String>
-    
+
+    <system:String x:Key="LocalizationCliHelp" xml:space="preserve">Usage:
+  decomp [OPTIONS] &lt;input&gt; [output] [mode]
+
+Arguments:
+  input                     Module directory or single file (.txt / .brf / .fxo)
+  output                    Output directory (defaults to input directory)
+  mode                      Module type name or numeric ID (see -l)
+
+Options:
+  -i, --input &lt;path&gt;        Input directory or file
+  -o, --output &lt;path&gt;       Output directory
+  -m, --mode &lt;mode&gt;         Module type / game version (also --module-type)
+  -n, --no-id               Do not generate ID_*.py files
+  -s, --shaders             Decompile shaders (Windows only)
+  -l, --list-module-types   List supported module types and exit
+  -h, --help                Show this help message and exit</system:String>
+
+    <system:String x:Key="LocalizationCliModes" xml:space="preserve">Supported module types (numeric ID or name):
+  0 | VanillaClassic    Mount&amp;Blade 1.010 / 1.011
+  1 | VanillaWarband    Mount&amp;Blade: Warband 1.153 (+ WSE 3.2.0)
+  2 | Warband1171       Mount&amp;Blade: Warband 1.17x (+ WSE 4.5.0+) [default]
+  3 | Caribbean         Caribbean! / Blood &amp; Gold: Caribbean!
+  4 | VanillaWFS        Mount&amp;Blade: With Fire &amp; Sword
+  5 | WSE2              Mount&amp;Blade: Warband WSE2
+
+Note that the VanillaWFS mode will be converted to VanillaWarband, while WSE2 will be converted to Warband1171.</system:String>
+
+    <system:String x:Key="LocalizationCliError">Command Line Error</system:String>
+    <system:String x:Key="LocalizationCliMissingValue">Missing value for {0}</system:String>
+    <system:String x:Key="LocalizationCliUnknownOption">Unknown option: {0}</system:String>
+    <system:String x:Key="LocalizationCliTooManyArguments">Too many positional arguments: {0}</system:String>
+    <system:String x:Key="LocalizationCliInputPathDoesNotExist">Input path does not exist: {0}</system:String>
+    <system:String x:Key="LocalizationCliInvalidMode">Invalid module type / mode: {0}</system:String>    
+
+    <system:String x:Key="LocalizationCliErrorNeedInput">Error: Valid input file or directory is required.</system:String>    
+    <system:String x:Key="LocalizationCliErrorNeedOutput">Error: Valid ouput directory is required.</system:String>
+    <system:String x:Key="LocalizationCliModeFallback">Decompilation mode is not specified. Default mode &#x201C;Mount &amp; Blade: Warband 1.17x (+ WSE 4.5.0)&#x201D; will be used.</system:String>
+    <system:String x:Key="LocalizationCliJustError">Error: {0}</system:String>
+
     <system:String x:Key="LocalizationSourcePath">Source Path:</system:String>
     <system:String x:Key="LocalizationOutputPath">Output Path:</system:String>
     <system:String x:Key="LocalizationAbout">About</system:String>
@@ -26,20 +66,65 @@
     <system:String x:Key="LocalizationMinimize">Minimize</system:String>
     <system:String x:Key="LocalizationMaximize">Maximize</system:String>
 
-    <system:String x:Key="LocalizationFatalError">Fatal error in the application. Please report author of the program about error.</system:String>
-    <system:String x:Key="LocalizationAboutError">Information about error</system:String>
+    <system:String x:Key="LocalizationFatalError">A fatal error occurred in the application. Please report this issue to the author: </system:String>
+    <system:String x:Key="LocalizationAboutError">Error details</system:String>
+    <system:String x:Key="LocalizationErrorNoBrowser">Could not open browser automatically. The link has been copied to your clipboard:&#10;{0}</system:String>
 
-    <system:String x:Key="LocalizationAboutDecompiler">About Warband Module Decompiler</system:String>
+    <system:String x:Key="LocalizationAboutDecompiler">About Mount &amp; Blade: Warband Decompiler</system:String>
     <system:String x:Key="LocalizationVersion">Version: {0}</system:String>
-    <system:String x:Key="LocalizationAboutDecompilerLong">Warband Module Decompiler converts text files into module system python files, ready for editing and compilation. By using this software you agree not to violate developers author's rights.</system:String>
+    <system:String x:Key="LocalizationAboutDecompilerLong" xml:space="preserve">&#x201C;Mount &amp; Blade: Warband Decompiler&#x201D; converts compiled module text files back into Python module system source files, ready for editing and recompilation.&#10;&#10;This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 of the License.&#10;&#10;This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.&#10;&#10;Note: Please respect the intellectual property and rights of mod authors when working with decompiled module files.</system:String>
+
 
     <system:String x:Key="LocalizationCut">Cut</system:String>
     <system:String x:Key="LocalizationCopy">Copy</system:String>
     <system:String x:Key="LocalizationPaste">Paste</system:String>
 
     <system:String x:Key="LocalizationCancel">Cancel</system:String>
+    <system:String x:Key="LocalizationSelect">Select</system:String>
+    <system:String x:Key="LocalizationSelectFolder">Select folder</system:String>
+    <system:String x:Key="LocalizationSelectFolderOrFile">Select folder or file</system:String>
     <system:String x:Key="LocalizationFolder">Folder:</system:String>
+    <system:String x:Key="LocalizationFolderNoDot">Folder</system:String>
+    <system:String x:Key="LocalizationFolderOrFile">Folder or file:</system:String>
+    <system:String x:Key="LocalizationSearch">Search</system:String>
+    <system:String x:Key="LocalizationSearchDots">Search...</system:String>
+    <system:String x:Key="LocalizationSearchInFolder">Search {0}</system:String>
+    <system:String x:Key="LocalizationClearSearch">Clear search</system:String>
     <system:String x:Key="LocalizationCreateNewFolder">Create new folder</system:String>
+    <system:String x:Key="LocalizationThisComputer">This PC</system:String>
+    <system:String x:Key="LocalizationUpTo">Up</system:String>
+    <system:String x:Key="LocalizationUpToFile">Up to "{0}"</system:String>
+    <system:String x:Key="LocalizationBackTo">Back</system:String>
+    <system:String x:Key="LocalizationBackToFile">Back to "{0}"</system:String>
+    <system:String x:Key="LocalizationForwardTo">Forward</system:String>
+    <system:String x:Key="LocalizationForwardToFile">Forward to "{0}"</system:String>
+
+    <system:String x:Key="LocalizationNewFolder">New folder</system:String>
+    <system:String x:Key="LocalizationRename">Rename</system:String>
+    <system:String x:Key="LocalizationDelete">Delete</system:String>
+    <system:String x:Key="LocalizationView">View</system:String>
+    <system:String x:Key="LocalizationViewExtraLargeIcons">Extra large icons</system:String>
+    <system:String x:Key="LocalizationViewLargeIcons">Large icons</system:String>
+    <system:String x:Key="LocalizationViewMediumIcons">Medium icons</system:String>
+    <system:String x:Key="LocalizationViewSmallIcons">Small icons</system:String>
+    <system:String x:Key="LocalizationViewList">List</system:String>
+    <system:String x:Key="LocalizationViewDetails">Details</system:String>
+    <system:String x:Key="LocalizationViewTiles">Tiles</system:String>
+    <system:String x:Key="LocalizationDetails">Details</system:String>
+
+    <system:String x:Key="LocalizationDetailType">Type</system:String>
+    <system:String x:Key="LocalizationDetailSize">Size</system:String>
+    <system:String x:Key="LocalizationDetailModified">Date modified</system:String>
+
+
+    <system:String x:Key="LocalizationSort">Sort</system:String>
+    <system:String x:Key="LocalizationSortName">Name</system:String>
+    <system:String x:Key="LocalizationSortDateModified">Date modified</system:String>
+    <system:String x:Key="LocalizationSortType">Type</system:String>
+    <system:String x:Key="LocalizationSortSize">Size</system:String>
+    <system:String x:Key="LocalizationSortAscending">Ascending</system:String>
+    <system:String x:Key="LocalizationSortDescending">Descending</system:String>
+
 
     <system:String x:Key="LocalizationInitialization">Initialization</system:String>
     <system:String x:Key="LocalizationPleasePath">Please specify the source path or source file</system:String>
@@ -58,47 +143,116 @@
     
     <system:String x:Key="LocalizationMakeId">Make ID-files</system:String>
 
+    <system:String x:Key="LocalizationShadersUnsupportedPlatform">[WARNING] Shader decompilation is supported only on Windows. Please use WinApps or Wine (Proton).</system:String>
+
+    <system:String x:Key="LocalizationLicensesAndThirdPartyNotices">Licenses / Third-Party Notices</system:String>
+
     <system:String x:Key="LocalizationGeneral">General</system:String>
     <system:String x:Key="LocalizationUsing">How to use?</system:String>
     <system:String x:Key="LocalizationDifferences">Differences between source and decompiled files</system:String>
     <system:String x:Key="LocalizationCompilation">Compilation</system:String>
     <system:String x:Key="LocalizationWarningMessage">Message: &quot;WARNING: Local variable never used&quot;</system:String>
 
-    <system:String x:Key="LocalizationGeneralDescription">Main ru-board: &lt;a href="http://rusmnb.ru/index.php?topic=17294.0"&gt;http://rusmnb.ru/index.php?topic=17294.0&lt;/a&gt;&lt;br&gt;
-        &lt;br&gt;
-        &lt;b&gt;Description:&lt;/b&gt; In fact, this program allows you to get a module system of any mod, regardless of whether the author published it.&lt;br&gt;
-        &lt;br&gt;
-        &lt;font color="red"&gt;&lt;b&gt;IMPORTANT!!!&lt;/b&gt;&lt;/font&gt; This program is published here solely for your own use, if you want to develop a mod &lt;b&gt;for yourself and for yourself&lt;/b&gt;. Publication of public works that use someone else's code obtained with the help of this program will be regarded as the use of foreign resources without the consent of the authors, with all the consequences.&lt;br&gt;
-        &lt;br&gt;
-        The program and sources are distributed under the GNU GLPv3 license (&lt;a href="http://www.gnu.org/copyleft/gpl.html"&gt;http://www.gnu.org/copyleft/gpl.html&lt;/a&gt;)&lt;br&gt;
-        &lt;br&gt;
-        &lt;i&gt;Note:&lt;/i&gt;&lt;br&gt;
-        If not only &lt;b&gt;module_&lt;/b&gt; files but also &lt;b&gt;process_&lt;/b&gt;, for example in Custom Commander, were modified to create the decompiled mod, then the correct work is not guaranteed.
-    </system:String>
-    <system:String x:Key="LocalizationUsingDescription">1) Select the folder of module or file  of module through the user interface, or drag it from the Windows Explorer to the program window, or manually enter the source path and, if necessary, the resulting path.&lt;br&gt;
-        2) Select the decompilation mode:&lt;br&gt;
-        &#160;&#160;&#160;&#160;If you decompile the mod under &lt;i&gt;Vanilla&lt;/i&gt;, then select &lt;i&gt;Vanilla&lt;/i&gt;;&lt;br&gt;
-        &#160;&#160;&#160;&#160;If you decompile the mod under &lt;i&gt;Warband v1.153 (+ WSE) or WFaS v1.143&lt;/i&gt; then select &lt;i&gt;WSE 3.2.0&lt;/i&gt;;&lt;br&gt;
-        &#160;&#160;&#160;&#160;If you decompile the mod under &lt;i&gt;Warband v1.153+ with or without WSE&lt;/i&gt;, then select &lt;i&gt;WSE 4.7.7&lt;/i&gt;;&lt;br&gt;
-        &#160;&#160;&#160;&#160;If you decompile the mod under &lt;i&gt;Caribbean (expremental)&lt;/i&gt;, then select &lt;i&gt;Caribbean&lt;/i&gt;;&lt;br&gt;
-        3) Click the Decompile button.&lt;br&gt;
-        For successful decompilation, all text files of the module must be in the folder of module.
-    </system:String>
-    <system:String x:Key="LocalizationDifferencesDescription">Names of local variables will be lost:&lt;br&gt;
-&lt;span style="font-family: Consolas;"&gt;(store_script_param_1, &amp;quot;:center_no&amp;quot;)&lt;/span&gt;&lt;br&gt;
-&lt;span style="font-family: Consolas;"&gt;(store_script_param_1, &amp;quot;:var0&amp;quot;)&lt;/span&gt;&lt;br&gt;
-&lt;br&gt;
-Sometimes, instead of constant names, their values will be:&lt;br&gt;
-&lt;span style="font-family: Consolas;"&gt;(unlock_achievement, ACHIEVEMENT_THIS_IS_OUR_LAND)&lt;/span&gt;&lt;br&gt;
-&lt;span style="font-family: Consolas;"&gt;(unlock_achievement, 56)&lt;/span&gt;&lt;br&gt;
-    </system:String>
-    <system:String x:Key="LocalizationCompilationDescription">1) Move the resulting files to the folder of module system, as well as &lt;i&gt;variables.txt&lt;/i&gt; and &lt;i&gt;variable_uses.txt&lt;/i&gt;&lt;br&gt;
-2) It is advisable to leave the original &lt;i&gt;variables.txt&lt;/i&gt; in the exported folder&lt;br&gt;
-3) Configure &lt;span style="font-family: Consolas;"&gt;export_dir&lt;/span&gt; in &lt;i&gt;module_info.py&lt;/i&gt;&lt;br&gt;
-4) Run &lt;i&gt;build_module.bat&lt;/i&gt; twice&lt;br&gt;
-5) If successful, you get the text files of the module almost identical to the original ones, except for the changes you made
-    </system:String>
-    <system:String x:Key="LocalizationWarningMessageDescription">Automatic naming of unused local variables as &lt;span style="font-family: Consolas;"&gt;&amp;quot;:unused&amp;quot;&lt;/span&gt; is disabled in order to approach the recompiled text files to the original ones. This warning is informative and does not affect the final result. You can disable it by itself by commenting out the corresponding line in &lt;i&gt;process_operations.py&lt;/i&gt;.</system:String>
+    <FlowDocument x:Key="LocalizationGeneralFlowDocument" x:Shared="False" FontFamily="Segoe UI" FontSize="12" PagePadding="4">
+        <Paragraph>
+            Main ru-board:
+            <Hyperlink NavigateUri="http://rusmnb.ru/index.php?topic=17294.0">http://rusmnb.ru/index.php?topic=17294.0</Hyperlink>
+            <LineBreak></LineBreak>
+            Github repository:
+            <Hyperlink NavigateUri="https://github.com/cuellius/decomp">https://github.com/cuellius/decomp</Hyperlink>
+        </Paragraph>
+        <Paragraph>
+    <Bold>Description:</Bold> &#x201C;Mount &amp; Blade: Warband Decompiler&#x201D; converts compiled module text files back into Python Module System source files, ready for editing and recompilation.
+</Paragraph>
+<Paragraph>
+    This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 of the License (<Hyperlink NavigateUri="https://www.gnu.org/licenses/gpl-3.0.html">https://www.gnu.org/licenses/gpl-3.0.html</Hyperlink>). This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+</Paragraph>
+<Paragraph>
+    <Bold Foreground="Red">IMPORTANT:</Bold> Please respect the intellectual property and rights of mod authors when working with decompiled module files. Publicly releasing works that use someone else's code obtained with this program without permission from the original authors may result in legal consequences.
+</Paragraph>
+<Paragraph>
+    <Italic>Note:</Italic>
+    <LineBreak/>
+    If not only <Bold>module_*</Bold> files, but also <Bold>process_*</Bold> compiler scripts (for example, in Custom Commander) were modified to build the compiled mod, accurate decompilation is not guaranteed.
+</Paragraph>
+    </FlowDocument>
+
+    <FlowDocument x:Key="LocalizationUsingFlowDocument" x:Shared="False" FontFamily="Segoe UI" FontSize="12" PagePadding="4">
+        <Paragraph>
+            1) Select the module folder or a module file via the UI, drag and drop it from Windows Explorer into the program window, or manually enter the source path and, if necessary, the output path.
+            <LineBreak/>
+            2) Select the decompilation mode:
+            <LineBreak/>
+            &#160;&#160;&#160;&#160;If you are decompiling a mod for
+            <Italic>Vanilla</Italic>, select
+            <Italic>Vanilla</Italic>;
+            <LineBreak/>
+            &#160;&#160;&#160;&#160;If you are decompiling a mod for
+            <Italic>Warband v1.153 (+ WSE) or WFaS v1.143</Italic>, select
+            <Italic>WSE 3.2.0</Italic>;
+            <LineBreak/>
+            &#160;&#160;&#160;&#160;If you are decompiling a mod for
+            <Italic>Warband v1.153+ with or without WSE</Italic>, select
+            <Italic>WSE 4.12.5</Italic>;
+            <LineBreak/>
+            &#160;&#160;&#160;&#160;If you are decompiling a mod for
+            <Italic>Caribbean (experimental)</Italic>, select
+            <Italic>Caribbean</Italic>;
+            <LineBreak/>
+            3) Click the
+            <Bold>Decompile</Bold> button.
+            <LineBreak/>
+            For successful decompilation, all text files of the module must be present in the module folder.
+        </Paragraph>
+    </FlowDocument>
+
+    <FlowDocument x:Key="LocalizationDifferencesFlowDocument" x:Shared="False" FontFamily="Segoe UI" FontSize="12" PagePadding="4">
+        <Paragraph>
+            Names of local variables will be lost:
+            <LineBreak/>
+            <Run FontFamily="Consolas">(store_script_param_1, ":center_no")</Run>
+            <LineBreak/>
+            <Run FontFamily="Consolas">(store_script_param_1, ":var0")</Run>
+        </Paragraph>
+        <Paragraph>
+            Sometimes, instead of constant names, their numeric values will appear:
+            <LineBreak/>
+            <Run FontFamily="Consolas">(unlock_achievement, ACHIEVEMENT_THIS_IS_OUR_LAND)</Run>
+            <LineBreak/>
+            <Run FontFamily="Consolas">(unlock_achievement, 56)</Run>
+        </Paragraph>
+    </FlowDocument>
+
+    <FlowDocument x:Key="LocalizationCompilationFlowDocument" x:Shared="False" FontFamily="Segoe UI" FontSize="12" PagePadding="4">
+        <Paragraph>
+            1) Move the resulting files to the module system folder, along with
+            <Italic>variables.txt</Italic> and
+            <Italic>variable_uses.txt</Italic>.
+            <LineBreak/>
+            2) It is advisable to keep the original
+            <Italic>variables.txt</Italic> in the exported folder.
+            <LineBreak/>
+            3) Configure
+            <Run FontFamily="Consolas">export_dir</Run> in
+            <Italic>module_info.py</Italic>.
+            <LineBreak/>
+            4) Run
+            <Italic>build_module.bat</Italic> twice.
+            <LineBreak/>
+            5) If successful, you will get module text files almost identical to the original ones, except for the changes you made.
+        </Paragraph>
+    </FlowDocument>
+
+    <FlowDocument x:Key="LocalizationWarningMessageFlowDocument" x:Shared="False" FontFamily="Segoe UI" FontSize="12" PagePadding="4">
+        <Paragraph>
+            Automatic naming of unused local variables as
+            <Run FontFamily="Consolas">":unused"</Run> is disabled in order to keep the recompiled text files as close as possible to the original ones. This warning is informational and does not affect the final result. You can disable it yourself by commenting out the corresponding line in
+            <Italic>process_operations.py</Italic>.
+        </Paragraph>
+    </FlowDocument>
+
+
+
 
 
 </ResourceDictionary>

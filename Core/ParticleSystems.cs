@@ -1,95 +1,181 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
-using System.Text;
-using DWORD = System.UInt32;
+using Decomp.Core.IO;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class ParticleSystems
 {
-    public static class ParticleSystems
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("particle_systems.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        reader.SkipLine(); // "particle_systemsfile version 1"
+        var count = reader.ReadInt32();
+
+        var particleSystems = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "particle_systems.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
 
-            var fId = new Text(Path.Combine(Common.InputPath, "particle_systems.txt"));
-            fId.GetString();
-            var n = Convert.ToInt32(fId.GetString(), CultureInfo.GetCultureInfo("en-US"));
-            var aParticleSystems = new string[n];
-            for (int i = 0; i < n; i++)
-            {
-                aParticleSystems[i] = fId.GetWord().Remove(0, 5);
-                for (int j = 0; j < 37; j++) fId.GetWord();
-            }
-            fId.Close();
+            var idSpan = rawId.Length > 5 ? rawId[5..] : rawId; // срезаем "psys_"
+            particleSystems[i] = idSpan.ToArray();
 
-            return aParticleSystems;
+            for (var j = 0; j < 37; j++)
+                reader.SkipLexem();
         }
 
-        public static string DecompileFlags(DWORD dwFlag)
-        {
-            var sbFlag = new StringBuilder(256);
-
-            string[] strFlags = { "psf_forced", "psf_always_emit", "psf_global_emit_dir", "psf_emit_at_water_level", "psf_billboard_2d", "psf_billboard_3d", 
-            "psf_billboard_drop", "psf_turn_to_velocity", "psf_randomize_rotation", "psf_randomize_size", "psf_2d_turbulance", "psf_next_effect_is_lod" };
-            DWORD[] dwFlags = { 0x0000000001, 0x0000000002, 0x0000000010, 0x0000000020, 0x0000000100, 0x0000000200, 0x0000000300, 0x0000000400, 0x0000001000, 
-            0x0000002000, 0x0000010000, 0x0000020000 };
-
-            for (int i = 0; i < dwFlags.Length; i++)
-            {
-                if ((dwFlag & dwFlags[i]) == 0) continue;
-                sbFlag.Append(strFlags[i]);
-                sbFlag.Append('|');
-            }
-
-            if (sbFlag.Length == 0)
-                sbFlag.Append('0');
-            else
-                sbFlag.Length--;
-
-            return sbFlag.ToString();
-        }
-
-        public static void Decompile()
-        {
-            var fParticles = new Text(Path.Combine(Common.InputPath, "particle_systems.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_particle_systems.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.ParticleSystems);
-            fParticles.GetString();
-            int iParticles = fParticles.GetInt();
-            for (int i = 0; i < iParticles; i++)
-            {
-                fSource.Write("  (\"{0}\", ", fParticles.GetWord().Remove(0, 5));
-
-                DWORD dwFlag = fParticles.GetDWord();
-                fSource.Write("{0}, \"{1}\",\r\n   ", DecompileFlags(dwFlag), fParticles.GetWord());
-                for (int j = 0; j < 6; j++) fSource.Write(" {0},", fParticles.GetDouble().ToString(CultureInfo.GetCultureInfo("en-US")));
-                fSource.WriteLine();
-                
-                double d0, d1;
-                for (int j = 0; j < 5; j++)
-                {
-                    d0 = fParticles.GetDouble(); d1 = fParticles.GetDouble();
-                    fSource.Write("    ({0}, {1}),", d0.ToString(CultureInfo.GetCultureInfo("en-US")), d1.ToString(CultureInfo.GetCultureInfo("en-US")));
-                    d0 = fParticles.GetDouble(); d1 = fParticles.GetDouble();
-                    fSource.WriteLine(" ({0}, {1}),", d0.ToString(CultureInfo.GetCultureInfo("en-US")), d1.ToString(CultureInfo.GetCultureInfo("en-US")));
-                }
-
-                d0 = fParticles.GetDouble(); d1 = fParticles.GetDouble(); var d2 = fParticles.GetDouble();
-                fSource.WriteLine("    ({0}, {1}, {2}),", d0.ToString(CultureInfo.GetCultureInfo("en-US")), d1.ToString(CultureInfo.GetCultureInfo("en-US")), d2.ToString(CultureInfo.GetCultureInfo("en-US")));
-
-                d0 = fParticles.GetDouble(); d1 = fParticles.GetDouble(); d2 = fParticles.GetDouble();
-                fSource.WriteLine("    ({0}, {1}, {2}),", d0.ToString(CultureInfo.GetCultureInfo("en-US")), d1.ToString(CultureInfo.GetCultureInfo("en-US")), d2.ToString(CultureInfo.GetCultureInfo("en-US")));
-
-                d0 = fParticles.GetDouble(); d1 = fParticles.GetDouble(); d2 = fParticles.GetDouble();
-                fSource.WriteLine("    {0},\r\n    {1}, {2}\r\n  ),\r\n", d0.ToString(CultureInfo.GetCultureInfo("en-US")), d1.ToString(CultureInfo.GetCultureInfo("en-US")), d2.ToString(CultureInfo.GetCultureInfo("en-US")));
-            }
-            fSource.Write("]");
-            fSource.Close();
-            fParticles.Close();
-
-            Common.GenerateId("ID_particle_systems.py", Common.ParticleSystems, "psys");
-        }
+        return particleSystems;
     }
+
+    public static void WriteFlags(Utf8FileWriter writer, uint flag)
+    {
+        var hasAny = false;
+
+        if ((flag & 0x00000001) != 0) { writer.Write("psf_forced"u8); hasAny = true; }
+        if ((flag & 0x00000002) != 0) { if (hasAny) writer.Write((byte)'|'); writer.Write("psf_always_emit"u8); hasAny = true; }
+        if ((flag & 0x00000004) != 0) { if (hasAny) writer.Write((byte)'|'); writer.Write("psf_ignore_degrade_distance"u8); hasAny = true; }
+        if ((flag & 0x00000010) != 0) { if (hasAny) writer.Write((byte)'|'); writer.Write("psf_global_emit_dir"u8); hasAny = true; }
+        if ((flag & 0x00000020) != 0) { if (hasAny) writer.Write((byte)'|'); writer.Write("psf_emit_at_water_level"u8); hasAny = true; }
+
+        /* correct processing psf_billboard_2d, psf_billboard_3d, and psf_billboard_drop: fix from YaseenAlali/warband-decomp */
+        switch (flag & 0x00000300)
+        {
+            case 0x00000100:
+                if (hasAny) writer.Write((byte)'|');
+                writer.Write("psf_billboard_2d"u8);
+                hasAny = true;
+                break;
+            case 0x00000200:
+                if (hasAny) writer.Write((byte)'|');
+                writer.Write("psf_billboard_3d"u8);
+                hasAny = true;
+                break;
+            case 0x00000300:
+                if (hasAny) writer.Write((byte)'|');
+                writer.Write("psf_billboard_drop"u8);
+                hasAny = true;
+                break;
+        }
+
+        if ((flag & 0x00000400) != 0) { if (hasAny) writer.Write((byte)'|'); writer.Write("psf_turn_to_velocity"u8); hasAny = true; }
+        if ((flag & 0x00001000) != 0) { if (hasAny) writer.Write((byte)'|'); writer.Write("psf_randomize_rotation"u8); hasAny = true; }
+        if ((flag & 0x00002000) != 0) { if (hasAny) writer.Write((byte)'|'); writer.Write("psf_randomize_size"u8); hasAny = true; }
+        if ((flag & 0x00010000) != 0) { if (hasAny) writer.Write((byte)'|'); writer.Write("psf_2d_turbulance"u8); hasAny = true; }
+        if ((flag & 0x00020000) != 0) { if (hasAny) writer.Write((byte)'|'); writer.Write("psf_next_effect_is_lod"u8); hasAny = true; }
+
+        var unknownBits = flag & ~0x00033733u;
+        if (unknownBits != 0)
+        {
+            if (hasAny) writer.Write((byte)'|');
+            writer.WriteFormatted($"0x{unknownBits:X8}");
+            hasAny = true;
+        }
+
+        if (!hasAny)
+            writer.Write((byte)'0');
+    }
+
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("particle_systems.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_particle_systems.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.ParticleSystems);
+
+        reader.SkipLine(); // "particle_systemsfile version 1"
+        var count = reader.ReadInt32();
+        var particleSystems = new byte[count][];
+
+        for (var i = 0; i < count; i++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
+
+            var idSpan = rawId.Length > 5 ? rawId[5..] : rawId;
+            particleSystems[i] = idSpan.ToArray();
+
+            writer.Write("  (\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", "u8);
+
+            var flag = reader.ReadUInt32();
+            WriteFlags(writer, flag);
+
+            reader.ReadLexem(out ReadOnlySpan<byte> meshName);
+            writer.Write(", \""u8);
+            writer.Write(meshName);
+            writer.Write("\",\n   "u8);
+
+            for (var j = 0; j < 6; j++)
+            {
+                writer.Write((byte)' ');
+                writer.Write(reader.ReadDouble());
+                writer.Write((byte)',');
+            }
+            writer.WriteLine();
+
+            for (var j = 0; j < 5; j++)
+            {
+                var d0 = reader.ReadDouble();
+                var d1 = reader.ReadDouble();
+                writer.Write("    ("u8);
+                writer.Write(d0);
+                writer.Write(", "u8);
+                writer.Write(d1);
+                writer.Write("),"u8);
+
+                d0 = reader.ReadDouble();
+                d1 = reader.ReadDouble();
+                writer.Write(" ("u8);
+                writer.Write(d0);
+                writer.Write(", "u8);
+                writer.Write(d1);
+                writer.WriteLine("),"u8);
+            }
+
+            for (var k = 0; k < 2; k++)
+            {
+                var v0 = reader.ReadDouble();
+                var v1 = reader.ReadDouble();
+                var v2 = reader.ReadDouble();
+                writer.Write("    ("u8);
+                writer.Write(v0);
+                writer.Write(", "u8);
+                writer.Write(v1);
+                writer.Write(", "u8);
+                writer.Write(v2);
+                writer.WriteLine("),"u8);
+            }
+
+            var tail0 = reader.ReadDouble();
+            var tail1 = reader.ReadDouble();
+            var tail2 = reader.ReadDouble();
+
+            writer.Write("    "u8);
+            writer.Write(tail0);
+            writer.WriteLine(","u8);
+            writer.Write("    "u8);
+            writer.Write(tail1);
+            writer.Write(", "u8);
+            writer.Write(tail2);
+            writer.WriteLine("\n  ),\n"u8);
+        }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_particle_systems.py", particleSystems, "psys"u8);
+        return particleSystems;
+    }
+
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
 }

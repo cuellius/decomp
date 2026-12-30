@@ -1,103 +1,81 @@
 ﻿using System;
-using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Text;
-using DWORD = System.UInt32;
+using Decomp.Core.IO;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class GroundSpecs
 {
-    public static class GroundSpecs
+    public static void WriteFlags(Utf8FileWriter writer, uint flag)
     {
-        public static int GetLexemsInFile(string strFileName)
+        var hasAny = false;
+
+        if ((flag & 1) != 0)
         {
-            var strLines = File.ReadAllLines(strFileName);
-            return strLines.Sum(strLine => strLine.Split(new[] {' '}, StringSplitOptions.RemoveEmptyEntries).Length);
+            writer.Write("gtf_overlay"u8);
+            hasAny = true;
+        }
+        if ((flag & 2) != 0)
+        {
+            if (hasAny) writer.Write((byte)'|');
+            writer.Write("gtf_dusty"u8);
+            hasAny = true;
+        }
+        if ((flag & 4) != 0)
+        {
+            if (hasAny) writer.Write((byte)'|');
+            writer.Write("gtf_has_color"u8);
+            hasAny = true;
         }
 
-        public static void Decompile()
+        if (!hasAny)
+            writer.Write((byte)'0');
+    }
+
+    public static void Decompile(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("ground_specs.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_ground_specs.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.GroundSpecs);
+
+        while (reader.ReadLexem(out ReadOnlySpan<byte> id))
         {
-            var fGroundSpecs = new Text(Path.Combine(Common.InputPath, "ground_specs.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_ground_specs.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.GroundSpecs);
+            var flag = reader.ReadUInt32();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> material))
+                break;
 
-            int n = GetLexemsInFile(Path.Combine(Common.InputPath, "ground_specs.txt")) >> 3;  // / 8;
+            var uvScale = reader.ReadDouble();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> multitexMaterialName))
+                break;
 
-            for (int i = 0; i < n; i++)
-            {
-                var strId = fGroundSpecs.GetWord();
-                var dwFlag = fGroundSpecs.GetUInt();
-                var strMaterial = fGroundSpecs.GetWord();
-                var dblUVScale = fGroundSpecs.GetDouble();
-                var strMultitexMaterialName = fGroundSpecs.GetWord();
-                double dColor1 = fGroundSpecs.GetDouble(),
-                       dColor2 = fGroundSpecs.GetDouble(),
-                       dColor3 = fGroundSpecs.GetDouble();
+            var c1 = reader.ReadDouble();
+            var c2 = reader.ReadDouble();
+            var c3 = reader.ReadDouble();
 
-                var sbFlag = new StringBuilder(64);
-                string[] strFlags = { "gtf_overlay", "gtf_dusty", "gtf_has_color" };
-                DWORD[] dwFlags = { 1, 2, 4 };
-
-                for (int j = 0; j < dwFlags.Length; j++)
-                {
-                    if ((dwFlag & dwFlags[j]) == 0) continue;
-                    dwFlag ^= dwFlags[j];
-                    sbFlag.Append(strFlags[j]);
-                    sbFlag.Append('|');
-                }
-
-                if (sbFlag.Length == 0)
-                    sbFlag.Append('0');
-                else
-                    sbFlag.Length--;
-
-                fSource.WriteLine("  (\"{0}\", {1}, \"{2}\", {3}, \"{4}\", ({5}, {6}, {7})),", strId, sbFlag, strMaterial,
-                    dblUVScale.ToString(CultureInfo.GetCultureInfo("en-US")), strMultitexMaterialName,
-                    dColor1.ToString(CultureInfo.GetCultureInfo("en-US")), dColor2.ToString(CultureInfo.GetCultureInfo("en-US")),
-                    dColor3.ToString(CultureInfo.GetCultureInfo("en-US")));
-            }
-            fSource.WriteLine(@"]
-
-def write_vec(file,vec):
-  file.write("" %f %f %f ""%vec)
-  
-def save_ground_specs():
-  file = open(export_dir + ""Data/ground_specs.txt"",""w"")
-  for ground_spec in ground_specs:
-    file.write("" %s %d %s %f %s""%(ground_spec[0],ground_spec[1],ground_spec[2],ground_spec[3],ground_spec[4]))
-    if (ground_spec[1] & gtf_has_color):
-      file.write("" %f %f %f""%ground_spec[5])
-    file.write(""\n"")
-  file.close()
-
-def save_c_header():
-  file = open(export_dir + ""ground_spec_codes.h"",""w"")
-  file.write(""#ifndef _GROUND_SPEC_CODES_H\n"")
-  file.write(""#define _GROUND_SPEC_CODES_H\n\n"")
-  file.write(""typedef enum {\n"")
-  for ground_spec in ground_specs:
-    file.write(""  ground_%s,\n""%ground_spec[0])
-  file.write(""}Ground_spec_codes;\n"")
-  file.write(""const int num_ground_specs = %d;\n""%(len(ground_specs)))
-  file.write(""\n\n"")
-  file.write(""\n#endif\n"")
-  file.close()
-  
-def save_python_header():
-  file = open(""./header_ground_types.py"",""w"")
-  for ig in xrange(len(ground_specs)):
-    ground_spec = ground_specs[ig]
-    file.write(""ground_%s = %d\n""%(ground_spec[0], ig))
-  file.write(""\n\n"")
-  file.close()
-
-print ""Exporting ground_spec data...""
-save_ground_specs()
-save_c_header()
-save_python_header()");
-            fSource.Close();
-            fGroundSpecs.Close();
+            writer.Write("  (\""u8);
+            writer.Write(id);
+            writer.Write("\", "u8);
+            WriteFlags(writer, flag);
+            writer.Write(", \""u8);
+            writer.Write(material);
+            writer.Write("\", "u8);
+            writer.Write(uvScale);
+            writer.Write(", \""u8);
+            writer.Write(multitexMaterialName);
+            writer.Write("\", ("u8);
+            writer.Write(c1);
+            writer.Write(", "u8);
+            writer.Write(c2);
+            writer.Write(", "u8);
+            writer.Write(c3);
+            writer.WriteLine(")),"u8);
         }
+
+        writer.Write((byte)']');
     }
 }

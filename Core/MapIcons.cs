@@ -1,103 +1,139 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
-using DWORD = System.UInt32;
+using Decomp.Core.IO;
+using Decomp.Core.Operators;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class MapIcons
 {
-    public static class MapIcons
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("map_icons.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        reader.SkipLine(); // "map_icons_file version 1"
+        var count = reader.ReadInt32();
+
+        var mapIcons = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "map_icons.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out mapIcons[i]))
+                break;
 
-            var fId = new Text(Path.Combine(Common.InputPath, "map_icons.txt"));
-            fId.GetString();
-            var n = Convert.ToInt32(fId.GetString(), CultureInfo.GetCultureInfo("en-US"));
-            var aMapIcons = new string[n];
-            for (int i = 0; i < n; i++)
+            // skip flags, mesh_name, scale, sound, x, y, z (7 lexems)
+            for (var j = 0; j < 7; j++)
+                reader.SkipLexem();
+
+            var triggersCount = reader.ReadInt32();
+            for (var t = 0; t < triggersCount; t++)
             {
-                aMapIcons[i] = fId.GetWord();
-                fId.GetWord();
-                fId.GetWord();
+                reader.SkipLexem(); // interval
 
-                fId.GetWord();
-                fId.GetWord();
-                fId.GetWord();
-                fId.GetWord();
-                fId.GetWord();
-
-                var iTriggers = fId.GetInt();
-                for (int t = 0; t < iTriggers; t++)
+                var recordsCount = reader.ReadInt32();
+                for (var r = 0; r < recordsCount; r++)
                 {
-                    fId.GetWord();
-
-                    var iRecords = fId.GetInt();
-                    if (iRecords != 0)
-                    {
-                        for (int r = 0; r < iRecords; r++)
-                        {
-                            fId.GetWord();
-                            var iParams = fId.GetInt();
-                            for (int p = 0; p < iParams; p++) fId.GetWord();
-                        }
-                    }
+                    reader.SkipLexem(); // opcode
+                    var paramsCount = reader.ReadInt32();
+                    for (var p = 0; p < paramsCount; p++)
+                        reader.SkipLexem();
                 }
             }
-            fId.Close();
-
-            return aMapIcons;
         }
 
-        public static void Decompile()
+        return mapIcons;
+    }
+
+    public static void Decompile(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("map_icons.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_map_icons.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Icons);
+
+        reader.SkipLine(); // "map_icons_file version 1"
+        var count = reader.ReadInt32();
+        var soundsList = ctx.Sounds;
+
+        for (var i = 0; i < count; i++)
         {
-            var fIcons = new Text(Path.Combine(Common.InputPath, "map_icons.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_map_icons.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Icons);
-            fIcons.GetString();
-            int iMapIcons = fIcons.GetInt();
-            for (int iMIcon = 0; iMIcon < iMapIcons; iMIcon++)
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawName))
+                break;
+
+            writer.Write("  (\""u8);
+            writer.Write(rawName);
+            writer.Write("\","u8);
+
+            var flags = reader.ReadUInt32();
+            writer.Write(flags == 1 ? " mcn_no_shadow,"u8 : " 0,"u8);
+
+            reader.ReadLexem(out ReadOnlySpan<byte> meshName);
+            writer.Write(" \""u8);
+            writer.Write(meshName);
+            writer.Write("\","u8);
+
+            var scale = reader.ReadDouble();
+            var soundIdx = reader.ReadInt32();
+            var x = reader.ReadDouble();
+            var y = reader.ReadDouble();
+            var z = reader.ReadDouble();
+
+            writer.Write((byte)' ');
+            writer.Write(scale);
+            writer.Write(", "u8);
+
+            if (soundIdx != 0)
             {
-                var strName = fIcons.GetWord();
-                fSource.Write("  (\"{0}\",", strName);
-
-                DWORD dwFlags = fIcons.GetDWord();
-                fSource.Write(" {0},", dwFlags == 1 ? "mcn_no_shadow" : "0");
-
-                var strMeshName = fIcons.GetWord();
-                fSource.Write(" \"{0}\",", strMeshName);
-
-                var dScale = fIcons.GetDouble();
-                int iSound = fIcons.GetInt();
-                double dX = fIcons.GetDouble(), dY = fIcons.GetDouble(), dZ = fIcons.GetDouble();
-
-                fSource.Write(" {0}, {1}, {2}, {3}, {4}", dScale.ToString(CultureInfo.GetCultureInfo("en-US")), iSound != 0 ? iSound < Common.Sounds.Count ? "snd_" + Common.Sounds[iSound] : iSound.ToString(CultureInfo.GetCultureInfo("en-US")) : "0", 
-                    dX.ToString(CultureInfo.GetCultureInfo("en-US")), dY.ToString(CultureInfo.GetCultureInfo("en-US")), dZ.ToString(CultureInfo.GetCultureInfo("en-US")));
-
-                int iTriggers = fIcons.GetInt();
-                if (iTriggers > 0)
+                if ((uint)soundIdx < (uint)soundsList.Count)
                 {
-                    fSource.Write(",\r\n  [\r\n");
-                    for (int t = 0; t < iTriggers; t++)
-                    {
-                        double dInterval = fIcons.GetDouble();
-                        fSource.WriteLine("    ({0},[", Common.GetTriggerParam(dInterval));
-
-                        int iRecords = fIcons.GetInt();
-                        Common.PrintStatement(ref fIcons, ref fSource, iRecords, "      ");
-
-                        fSource.WriteLine("    ]),");
-                    }
-                    fSource.Write("  ]");
+                    writer.Write("snd_"u8);
+                    writer.Write(soundsList[soundIdx]);
                 }
-                fSource.WriteLine("),");
+                else
+                    writer.Write(soundIdx);
             }
-            fSource.Write("]");
-            fSource.Close();
-            fIcons.Close();
+            else
+                writer.Write((byte)'0');
 
-            Common.GenerateId("ID_map_icons.py", Common.MapIcons, "icon");
+            writer.Write(", "u8);
+            writer.Write(x);
+            writer.Write(", "u8);
+            writer.Write(y);
+            writer.Write(", "u8);
+            writer.Write(z);
+
+            var triggersCount = reader.ReadInt32();
+            if (triggersCount > 0)
+            {
+                writer.WriteLine(","u8);
+                writer.WriteLine("  ["u8);
+                for (var t = 0; t < triggersCount; t++)
+                {
+                    var interval = reader.ReadDouble();
+                    writer.Write("    ("u8);
+                    ctx.WriteTriggerParam(writer, interval);
+                    writer.WriteLine(",["u8);
+
+                    var recordsCount = reader.ReadInt32();
+                    ctx.PrintStatement(reader, writer, recordsCount, "      "u8);
+
+                    writer.WriteLine("    ]),"u8);
+                }
+                writer.Write("  ]"u8);
+            }
+
+            writer.WriteLine("),"u8);
         }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_map_icons.py", ctx.MapIcons, "icon"u8);
     }
 }

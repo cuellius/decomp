@@ -1,133 +1,290 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Text;
+using Decomp.Core.IO;
 
-namespace Decomp.Core.Vanilla
+namespace Decomp.Core.Vanilla;
+
+public static class Troops
 {
-    public static class Troops
+    public static IReadOnlyList<byte[]> GetIdFromFile(string fileName)
     {
-        public static string[] GetIdFromFile(string strFileName)
-        {
-            var fId = new Text(strFileName);
-            fId.GetString();
-            var n = fId.GetInt();
-            var aTroops = new string[n];
-            for (int i = 0; i < n; i++)
-            {
-                aTroops[i] = fId.GetWord().Remove(0, 4);
-                for (int j = 0; j < 162; j++) fId.GetWord();
-            }
-            fId.Close();
+        if (!File.Exists(fileName))
+            return [];
 
-            return aTroops;
+        using var reader = new TokenizingFileReader(fileName);
+        reader.SkipLine(); // "troopsfile version 1"
+        var count = reader.ReadInt32();
+
+        var troops = new byte[count][];
+        for (var i = 0; i < count; i++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
+
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId; // срезаем "trp_"
+            troops[i] = idSpan.ToArray();
+
+            for (var j = 0; j < 162; j++)
+                reader.SkipLexem();
         }
 
-        public static void Decompile()
+        return troops;
+    }
+
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("troops.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_troops.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Troops);
+
+        var skinsList = ctx.Skins;
+        for (var s = 0; s < skinsList.Count; s++)
         {
-            var fTroops = new Text(Path.Combine(Common.InputPath, "troops.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_troops.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Troops);
+            writer.Write("tf_"u8);
+            writer.Write(skinsList[s]);
+            writer.Write(" = "u8);
+            writer.WriteLine(s);
+        }
+        writer.WriteLine("\ntroops = ["u8);
 
-            for (int s = 0; s < Common.Skins.Count; s++) fSource.WriteLine("tf_" + Common.Skins[s] + " = " + s);
-            fSource.WriteLine("\r\ntroops = [");
+        reader.SkipLine(); // "troopsfile version 1"
+        var count = reader.ReadInt32();
 
-            fTroops.GetString();
-            var iTroops = fTroops.GetInt();
+        var troops = new byte[count][];
+        var upgrades = new List<(int TroopIdx, int Up1, int Up2)>(count / 2);
+        Span<int> wp = stackalloc int[7];
 
-            var strUpList = new List<string>();
+        var factionsList = ctx.Factions;
+        var itemsList = ctx.Items;
+        var skillsList = ctx.Skills;
 
-            for (int t = 0; t < iTroops; t++)
+        for (var t = 0; t < count; t++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId) ||
+                !reader.ReadLexem(out ReadOnlySpan<byte> rawName) ||
+                !reader.ReadLexem(out ReadOnlySpan<byte> rawPlural))
+                break;
+
+            var idSpan = rawId.Length > 4 ? rawId[4..] : rawId;
+            troops[t] = idSpan.ToArray();
+
+            writer.Write("  [\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", \""u8);
+            writer.WriteReplaced(rawName, (byte)'_', (byte)' ');
+            writer.Write("\", \""u8);
+            writer.WriteReplaced(rawPlural, (byte)'_', (byte)' ');
+            writer.Write("\", "u8);
+
+            var flag = reader.ReadUInt32();
+            Core.Troops.WriteFlags(ctx, writer, flag);
+            writer.Write(", "u8);
+
+            var scene = reader.ReadUInt32();
+            if (scene == 0)
+                writer.Write((byte)'0');
+            else
+                Core.Troops.WriteScene(ctx, writer, scene);
+
+            reader.ReadLexem(out ReadOnlySpan<byte> reserved);
+            writer.Write(", "u8);
+            writer.Write(reserved);
+            writer.Write(", "u8);
+
+            var factionIdx = reader.ReadInt32();
+            if (factionIdx > 0 && factionIdx < factionsList.Count)
             {
-                fSource.Write("  [\"{0}\", \"{1}\", \"{2}\",", fTroops.GetWord().Remove(0, 4), fTroops.GetWord().Replace('_', ' '), fTroops.GetWord().Replace('_', ' '));
+                writer.Write("fac_"u8);
+                writer.Write(factionsList[factionIdx]);
+            }
+            else
+            {
+                writer.Write(factionIdx);
+            }
 
-                var dwFlag = fTroops.GetDWord();
-                fSource.Write(" {0},", Core.Troops.DecompileFlags(dwFlag));
+            writer.WriteLine(","u8);
 
-                var dwScene = fTroops.GetDWord();
-                fSource.Write(" {0},", dwScene == 0 ? "0" : Core.Troops.GetScene(dwScene));
+            var up1 = reader.ReadInt32();
+            var up2 = reader.ReadInt32();
+            if (up1 != 0)
+                upgrades.Add((t, up1, up2));
 
-                fSource.Write(" {0},", fTroops.GetWord()); // reserved "0"
+            // Inventory (64 slots, each containing 2 numbers: item_id and item_modifier/0)
+            writer.Write("  ["u8);
+            var firstItem = true;
+            for (var i = 0; i < 64; i++)
+            {
+                var itemIdx = reader.ReadInt32();
+                reader.SkipLexem(); // skip 0
 
-                var iFaction = fTroops.GetInt();
-                if (iFaction > 0 && iFaction < Common.Factions.Count)
-                    fSource.WriteLine(" fac_{0},", Common.Factions[iFaction]);
-                else
-                    fSource.WriteLine(" {0},", iFaction);
+                if (itemIdx == -1)
+                    continue;
 
-                var iUp1 = fTroops.GetInt();
-                var iUp2 = fTroops.GetInt();
+                if (!firstItem)
+                    writer.Write((byte)',');
+                firstItem = false;
 
-                // ReSharper disable once InconsistentNaming
-                string fnGetTroopForUpgrade(int id) => id >= 0 && id < Common.Troops.Count ? '"' + Common.Troops[id] + '"' : id.ToString(CultureInfo.GetCultureInfo("en-US"));
-
-                if (iUp1 != 0 && iUp2 != 0)
-                    strUpList.Add(
-                        $"upgrade2(troops,{fnGetTroopForUpgrade(t)},{fnGetTroopForUpgrade(iUp1)},{fnGetTroopForUpgrade(iUp2)})");
-                else if (iUp1 != 0 && iUp2 == 0)
-                    strUpList.Add($"upgrade(troops,{fnGetTroopForUpgrade(t)},{fnGetTroopForUpgrade(iUp1)})");
-
-                var itemList = new List<int>(64);
-                for (int i = 0; i < 64; i++)
+                if ((uint)itemIdx < (uint)itemsList.Count)
                 {
-                    var iItem = fTroops.GetInt();
-                    fTroops.GetInt(); //skip 0
-                    if (-1 == iItem) continue;
-                    itemList.Add(iItem);
+                    writer.Write("itm_"u8);
+                    writer.Write(itemsList[itemIdx]);
                 }
-                fSource.WriteLine("  [{0}],", String.Join(",", itemList.Select(item => item < Common.Items.Count ? $"itm_{Common.Items[item]}" : $"{item}")));
-
-                int iStregth = fTroops.GetInt(),
-                    iAgility = fTroops.GetInt(),
-                    iIntelligence = fTroops.GetInt(),
-                    iCharisma = fTroops.GetInt(),
-                    iLevel = fTroops.GetInt();
-
-                fSource.Write("  strength({0})|agility({1})|intellect({2})|charisma({3})|level({4}), ", iStregth, iAgility, iIntelligence, iCharisma, iLevel);
-
-                var iWP = new int[7];
-                for (int i = 0; i < 7; i++) iWP[i] = fTroops.GetInt();
-
-                if (iWP[0] == iWP[1] && iWP[1] == iWP[2] && iWP[2] == iWP[3] && iWP[3] == iWP[4] && iWP[4] == iWP[5])
-                    fSource.Write("wp({0}){1},", iWP[0], iWP[6] == 0 ? "" : "|wp_firearm(" + iWP[6] + ")");
-                else if (iWP[0] == iWP[1] && iWP[1] == iWP[2])
-                    fSource.Write("wpe({0},{1},{2},{3}){4},", iWP[0], iWP[3], iWP[4], iWP[5], iWP[6] == 0 ? "" : "|wp_firearm(" + iWP[6] + ")");
                 else
-                    fSource.Write("wpex({0},{1},{2},{3},{4},{5}){6},", iWP[0], iWP[1], iWP[2], iWP[3], iWP[4], iWP[5], iWP[6] == 0 ? "" : "|wp_firearm(" + iWP[6] + ")");
-
-                var sbKnow = new StringBuilder(512);
-                for (int x = 0; x < 6; x++)
                 {
-                    var dword = fTroops.GetDWord();
-                    if (dword == 0) continue;
-                    for (int q = 0; q < 8; q++)
+                    writer.Write(itemIdx);
+                }
+            }
+            writer.WriteLine("],"u8);
+
+            // Attributes & Level
+            var str = reader.ReadInt32();
+            var agi = reader.ReadInt32();
+            var intl = reader.ReadInt32();
+            var cha = reader.ReadInt32();
+            var lvl = reader.ReadInt32();
+
+            writer.Write("  strength("u8);
+            writer.Write(str);
+            writer.Write(")|agility("u8);
+            writer.Write(agi);
+            writer.Write(")|intellect("u8);
+            writer.Write(intl);
+            writer.Write(")|charisma("u8);
+            writer.Write(cha);
+            writer.Write(")|level("u8);
+            writer.Write(lvl);
+            writer.Write("), "u8);
+
+            // Weapon proficiencies (7 numbers)
+            for (var i = 0; i < 7; i++)
+                wp[i] = reader.ReadInt32();
+
+            if (wp[0] == wp[1] && wp[1] == wp[2] && wp[2] == wp[3] && wp[3] == wp[4] && wp[4] == wp[5])
+            {
+                writer.Write("wp("u8);
+                writer.Write(wp[0]);
+            }
+            else if (wp[0] == wp[1] && wp[1] == wp[2])
+            {
+                writer.Write("wpe("u8);
+                writer.Write(wp[0]);
+                writer.Write((byte)',');
+                writer.Write(wp[3]);
+                writer.Write((byte)',');
+                writer.Write(wp[4]);
+                writer.Write((byte)',');
+                writer.Write(wp[5]);
+            }
+            else
+            {
+                writer.Write("wpex("u8);
+                writer.Write(wp[0]);
+                writer.Write((byte)',');
+                writer.Write(wp[1]);
+                writer.Write((byte)',');
+                writer.Write(wp[2]);
+                writer.Write((byte)',');
+                writer.Write(wp[3]);
+                writer.Write((byte)',');
+                writer.Write(wp[4]);
+                writer.Write((byte)',');
+                writer.Write(wp[5]);
+            }
+
+            writer.Write((byte)')');
+
+            if (wp[6] != 0)
+            {
+                writer.Write("|wp_firearm("u8);
+                writer.Write(wp[6]);
+                writer.Write((byte)')');
+            }
+            writer.Write(", "u8);
+
+            // Skills (6 DWORDs of 8 nibbles each = 48 skills)
+            var hasKnow = false;
+            for (var x = 0; x < 6; x++)
+            {
+                var dword = reader.ReadUInt32();
+                if (dword == 0)
+                    continue;
+
+                for (var q = 0; q < 8; q++)
+                {
+                    var level = 0xF & (dword >> (q << 2));
+                    var skillIdx = (x << 3) + q;
+                    if (level != 0 && (uint)skillIdx < (uint)skillsList.Count)
                     {
-                        var dwKnow = 0xF & (dword >> (q << 2));
-                        if (dwKnow != 0 && (x << 3) + q < Common.Skills.Count) sbKnow.Append($"knows_{Common.Skills[(x << 3) + q]}_{dwKnow}|");
+                        if (hasKnow)
+                            writer.Write((byte)'|');
+                        hasKnow = true;
+
+                        writer.Write("knows_"u8);
+                        writer.Write(skillsList[skillIdx]);
+                        writer.Write((byte)'_');
+                        writer.Write(level);
                     }
                 }
-
-                if (sbKnow.Length == 0)
-                    sbKnow.Append('0');
-                else
-                    sbKnow.Length--;
-
-                fSource.Write(" {0},", sbKnow);
-
-                var strFace =
-                    $"0x{fTroops.GetUInt64():x16}{fTroops.GetUInt64():x16}{fTroops.GetUInt64():x16}{fTroops.GetUInt64():x16}, 0x{fTroops.GetUInt64():x16}{fTroops.GetUInt64():x16}{fTroops.GetUInt64():x16}{fTroops.GetUInt64():x16}";
-                fSource.WriteLine("{0}],", strFace);
             }
 
-            fSource.WriteLine("]");
-            foreach (var strUp in strUpList) fSource.WriteLine(strUp);
-            fSource.Close();
-            fTroops.Close();
+            if (!hasKnow)
+                writer.Write((byte)'0');
 
-            Common.GenerateId("ID_troops.py", Common.Troops, "trp");
+            // Face keys (2 x 4 UInt64)
+            ulong f10 = reader.ReadUInt64(), f11 = reader.ReadUInt64(), f12 = reader.ReadUInt64(), f13 = reader.ReadUInt64();
+            ulong f20 = reader.ReadUInt64(), f21 = reader.ReadUInt64(), f22 = reader.ReadUInt64(), f23 = reader.ReadUInt64();
+
+            writer.WriteLineFormatted($",0x{f10:x16}{f11:x16}{f12:x16}{f13:x16}, 0x{f20:x16}{f21:x16}{f22:x16}{f23:x16}],");
+        }
+
+        writer.WriteLine((byte)']');
+
+        foreach (var (troopIdx, up1, up2) in upgrades)
+        {
+            if (up2 != 0)
+            {
+                writer.Write("upgrade2(troops,"u8);
+                WriteTroopRef(writer, troops, troopIdx);
+                writer.Write((byte)',');
+                WriteTroopRef(writer, troops, up1);
+                writer.Write((byte)',');
+                WriteTroopRef(writer, troops, up2);
+            }
+            else
+            {
+                writer.Write("upgrade(troops,"u8);
+                WriteTroopRef(writer, troops, troopIdx);
+                writer.Write((byte)',');
+                WriteTroopRef(writer, troops, up1);
+            }
+
+            writer.WriteLine(")"u8);
+        }
+
+        ctx.GenerateId("ID_troops.py", troops, "trp"u8);
+        return troops;
+
+        // We print upgrade / upgrade2 based on the already fully assembled troops[] array.
+        static void WriteTroopRef(Utf8FileWriter w, IReadOnlyList<byte[]> allTroops, int id)
+        {
+            if ((uint)id < (uint)allTroops.Count)
+            {
+                w.Write((byte)'"');
+                w.Write(allTroops[id]);
+                w.Write((byte)'"');
+            }
+            else
+            {
+                w.Write(id);
+            }
         }
     }
+
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
 }

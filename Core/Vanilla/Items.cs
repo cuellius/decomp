@@ -1,241 +1,296 @@
-﻿using System;
-using System.Globalization;
+﻿using Decomp.Core.IO;
+using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Text;
-using BYTE = System.Byte;
-using WORD = System.UInt16;
-using DWORD64 = System.UInt64;
+using Decomp.Core.Operators;
 
 namespace Decomp.Core.Vanilla
 {
     public static class Items
     {
         // ReSharper disable InconsistentNaming
-        private const BYTE HORSE_TYPE = 0x1;
-        private const BYTE GOODS_TYPE = 0xb;
-        private const BYTE BOW_TYPE = 0x8;
-        private const BYTE CROSSBOW_TYPE = 0x9;
-        private const BYTE PISTOL_TYPE = 0x10;
-        private const BYTE MUSKET_TYPE = 0x11;
+        private const byte HORSE_TYPE = 0x01;
+        private const byte GOODS_TYPE = 0x0B;
+        private const byte BOW_TYPE = 0x08;
+        private const byte CROSSBOW_TYPE = 0x09;
+        private const byte PISTOL_TYPE = 0x10;
+        private const byte MUSKET_TYPE = 0x11;
         // ReSharper restore InconsistentNaming
 
-        public static string[] GetIdFromFile(string strFileName)
+        public static IReadOnlyList<byte[]> GetIdFromFile(string fileName)
         {
-            var fId = new Text(strFileName);
-            fId.GetString();
-            int n = Convert.ToInt32(fId.GetString(), CultureInfo.GetCultureInfo("en-US"));
-            var aItems = new string[n];
-            for (int i = 0; i < n; i++)
+            if (!File.Exists(fileName))
+                return [];
+
+            using var reader = new TokenizingFileReader(fileName);
+            reader.SkipLine(); // "itemsfile version 2"
+            var count = reader.ReadInt32();
+
+            var items = new byte[count][];
+            for (var i = 0; i < count; i++)
             {
-                var strId = fId.GetWord();
-                aItems[i] = strId.Remove(0, 4);
-                fId.GetWord();
-                fId.GetWord();
+                if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                    break;
 
-                var iMeshes = fId.GetInt();
+                var idSpan = rawId.Length > 4 ? rawId[4..] : rawId; // срезаем "itm_"
+                items[i] = idSpan.ToArray();
 
-                for (int m = 0; m < iMeshes; m++)
+                reader.SkipLexem(); // name
+                reader.SkipLexem(); // plural
+
+                var meshesCount = reader.ReadInt32();
+                for (var m = 0; m < meshesCount * 2; m++)
+                    reader.SkipLexem();
+
+                for (var v = 0; v < 17; v++)
+                    reader.SkipLexem();
+
+                var triggersCount = reader.ReadInt32();
+                for (var t = 0; t < triggersCount; t++)
                 {
-                    fId.GetWord();
-                    fId.GetWord();
-                }
-
-                for (int v = 0; v < 17; v++) fId.GetWord();
-
-                var iTriggers = fId.GetInt();
-                for (int t = 0; t < iTriggers; t++)
-                {
-                    fId.GetWord();
-                    var iRecords = fId.GetInt();
-                    for (int r = 0; r < iRecords; r++)
+                    reader.SkipLexem(); // interval
+                    var recordsCount = reader.ReadInt32();
+                    for (var r = 0; r < recordsCount; r++)
                     {
-                        fId.GetWord();
-                        var iParams = fId.GetInt();
-                        for (int p = 0; p < iParams; p++) fId.GetWord();
+                        reader.SkipLexem(); // opcode
+                        var paramsCount = reader.ReadInt32();
+                        for (var p = 0; p < paramsCount; p++)
+                            reader.SkipLexem();
                     }
                 }
-
-
             }
-            fId.Close();
 
-            return aItems;
+            return items;
         }
 
-        public static string DecompileFlags(DWORD64 dwFlag, out BYTE bType)
+        public static void WriteFlags(Utf8FileWriter writer, ulong flag, out byte itemType)
         {
-            var sbFlag = new StringBuilder(256);
-            DWORD64 dwType = dwFlag & 0xFF;
+            var hasAny = false;
+            itemType = (byte)flag;
 
-            bType = (BYTE)dwType;
-
-            string[] strItemTypes = { "itp_type_zero", "itp_type_horse", "itp_type_one_handed_wpn", "itp_type_two_handed_wpn", "itp_type_polearm", 
-            "itp_type_arrows", "itp_type_bolts", "itp_type_shield", "itp_type_bow", "itp_type_crossbow", "itp_type_thrown", "itp_type_goods", 
-            "itp_type_head_armor", "itp_type_body_armor", "itp_type_foot_armor", "itp_type_hand_armor", "itp_type_pistol", "itp_type_musket", 
-            "itp_type_bullets", "itp_type_animal", "itp_type_book" };
-
-            string[] strItemTypeFlags = { "itp_unique", "itp_always_loot", "itp_no_parry", "itp_spear", "itp_merchandise", "itp_wooden_attack", 
-            "itp_wooden_parry", "itp_food", "itp_cant_reload_on_horseback", "itp_two_handed", "itp_primary", "itp_secondary", "itp_covers_legs", 
-            "itp_doesnt_cover_hair", "itp_consumable", "itp_bonus_against_shield", "itp_penalty_with_shield", "itp_cant_use_on_horseback", 
-            "itp_civilian", "itp_fit_to_head", "itp_covers_head" };
-            DWORD64[] dwItemFlags = { 0x00001000, 0x00002000, 0x00004000, 0x00008000, 0x00010000, 0x00020000, 0x00040000, 0x00080000, 0x00100000, 
-            0x00200000, 0x00400000, 0x00800000, 0x01000000, 0x01000000, 0x02000000, 0x04000000, 0x08000000, 0x10000000, 0x20000000, 0x40000000, 0x80000000 };
-
-            //uint dwItemType = uItemFlags & 0xFF;
-            if (dwType > 0 && dwType < 0x15)
+            if (itemType is > 0 and < 0x15)
             {
-                sbFlag.Append(strItemTypes[dwType]);
-                sbFlag.Append('|');
+                Core.Items.WriteType(writer, itemType);
+                hasAny = true;
             }
 
-            var wAttach = (WORD)(dwFlag & 0xF00);
-
-            switch (wAttach)
+            var attach = (uint)(flag & 0xF00);
+            var attachName = attach switch
             {
-                case 0x0100:
-                    sbFlag.Append("itp_force_attach_left_hand|");
-                    break;
-                case 0x0200:
-                    sbFlag.Append("itp_force_attach_right_hand|");
-                    break;
-                case 0x0300:
-                    sbFlag.Append("itp_force_attach_left_forearm|");
-                    break;
-                case 0x0F00:
-                    sbFlag.Append("itp_attach_armature|");
-                    break;
+                0x0100 => "itp_force_attach_left_hand"u8,
+                0x0200 => "itp_force_attach_right_hand"u8,
+                0x0300 => "itp_force_attach_left_forearm"u8,
+                0x0F00 => "itp_attach_armature"u8,
+                _ => default
+            };
+
+            if (!attachName.IsEmpty)
+            {
+                if (hasAny) writer.Write((byte)'|');
+                writer.Write(attachName);
+                hasAny = true;
             }
 
-            for (int i = 0; i < dwItemFlags.Length; i++)
+            ReadOnlySpan<ulong> itemFlagMasks =
+            [
+                0x00001000UL, 0x00002000UL, 0x00004000UL, 0x00008000UL, 0x00010000UL,
+            0x00020000UL, 0x00040000UL, 0x00080000UL, 0x00100000UL, 0x00200000UL,
+            0x00400000UL, 0x00800000UL, 0x01000000UL, 0x01000000UL, 0x02000000UL,
+            0x04000000UL, 0x08000000UL, 0x10000000UL, 0x20000000UL, 0x40000000UL,
+            0x80000000UL
+            ];
+
+            for (var i = 0; i < itemFlagMasks.Length; i++)
             {
-                if ((dwFlag & dwItemFlags[i]) == 0) continue;
-                sbFlag.Append(strItemTypeFlags[i]);
-                sbFlag.Append('|');
-            }
+                if ((flag & itemFlagMasks[i]) == 0)
+                    continue;
 
-            if (sbFlag.Length == 0)
-                sbFlag.Append('0');
-            else
-                sbFlag.Length--;
+                if (hasAny) writer.Write((byte)'|');
+                hasAny = true;
 
-            return sbFlag.ToString();
-        }
-
-        public static void Decompile()
-        {
-            var fItems = new Text(Path.Combine(Common.InputPath, "item_kinds1.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_items.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Items);
-            fItems.GetString();
-            int iItems = fItems.GetInt();
-
-            for (int i = 0; i < iItems; i++)
-            {
-                var strItemId = fItems.GetWord().Remove(0, 4);
-                fSource.Write("  [\"{0}\"", strItemId);
-                var strItemName = fItems.GetWord();
-
-                fItems.GetWord(); // skip second name
-                fSource.Write(",\"{0}\", [", strItemName);
-
-                int iMeshes = fItems.GetInt();
-
-                var strMeshes = "";
-                for (int m = 0; m < iMeshes; m++)
+                switch (i)
                 {
-                    var strMeshName = fItems.GetWord();
-                    var dwMeshBits = fItems.GetUInt64();
-                    strMeshes += $"(\"{strMeshName}\", {Core.Items.DecompileMeshesImodBits(dwMeshBits)}),";
+                    case 0: writer.Write("itp_unique"u8); break;
+                    case 1: writer.Write("itp_always_loot"u8); break;
+                    case 2: writer.Write("itp_no_parry"u8); break;
+                    case 3: writer.Write("itp_spear"u8); break;
+                    case 4: writer.Write("itp_merchandise"u8); break;
+                    case 5: writer.Write("itp_wooden_attack"u8); break;
+                    case 6: writer.Write("itp_wooden_parry"u8); break;
+                    case 7: writer.Write("itp_food"u8); break;
+                    case 8: writer.Write("itp_cant_reload_on_horseback"u8); break;
+                    case 9: writer.Write("itp_two_handed"u8); break;
+                    case 10: writer.Write("itp_primary"u8); break;
+                    case 11: writer.Write("itp_secondary"u8); break;
+                    case 12: writer.Write("itp_covers_legs"u8); break;
+                    case 13: writer.Write("itp_doesnt_cover_hair"u8); break;
+                    case 14: writer.Write("itp_consumable"u8); break;
+                    case 15: writer.Write("itp_bonus_against_shield"u8); break;
+                    case 16: writer.Write("itp_penalty_with_shield"u8); break;
+                    case 17: writer.Write("itp_cant_use_on_horseback"u8); break;
+                    case 18: writer.Write("itp_civilian"u8); break;
+                    case 19: writer.Write("itp_fit_to_head"u8); break;
+                    case 20: writer.Write("itp_covers_head"u8); break;
                 }
-                if (strMeshes.Length > 0)
-                    strMeshes = strMeshes.Remove(strMeshes.Length - 1, 1);
+            }
 
-                fSource.Write("{0}]", strMeshes);
+            if (!hasAny)
+                writer.Write((byte)'0');
+        }
+        
+        public static void Decompile(DecompilationContext ctx)
+        {
+            var inputPath = ctx.ResolveFullFilePath("item_kinds1.txt");
+            var outputPath = Path.Combine(ctx.OutputDirectory, "module_items.py");
 
-                var dwItemFlags = fItems.GetUInt64();
-                var lItemCaps = fItems.GetUInt64();
+            using var reader = new TokenizingFileReader(inputPath);
+            using var writer = new Utf8FileWriter(outputPath);
 
-                fSource.Write(", {0}, {1},", DecompileFlags(dwItemFlags, out byte bType), Core.Items.DecompileCapabilities(lItemCaps));
+            writer.WriteLine(Header.Standard);
+            writer.WriteLine(Header.Items);
 
-                var iCost = fItems.GetInt();
-                var dwImodBits = fItems.GetUInt64();
+            reader.SkipLine(); // "itemsfile version 2"
+            var count = reader.ReadInt32();
 
-                var strItemStats = "weight(" + fItems.GetDouble().ToString(CultureInfo.GetCultureInfo("en-US")) + ")";
-                string[] strStats = { "abundance", "head_armor", "body_armor", "leg_armor", "difficulty", "hit_points",
-			    "spd_rtng", "shoot_speed", "weapon_length", "max_ammo", "thrust_damage", "swing_damage" };
-                for (int v = 0; v < 12; v++)
+            for (var i = 0; i < count; i++)
+            {
+                if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                    break;
+
+                var idSpan = rawId.Length > 4 ? rawId[4..] : rawId; // срезаем "itm_"
+                reader.ReadLexem(out ReadOnlySpan<byte> itemName);
+                reader.SkipLexem(); // skip second name (plural)
+
+                writer.Write("  [\""u8);
+                writer.Write(idSpan);
+                writer.Write("\",\""u8);
+                writer.Write(itemName);
+                writer.Write("\", ["u8);
+
+                var meshesCount = reader.ReadInt32();
+                for (var m = 0; m < meshesCount; m++)
                 {
-                    var iValue = fItems.GetInt();
+                    reader.ReadLexem(out ReadOnlySpan<byte> meshName);
+                    var meshBits = reader.ReadUInt64();
 
-                    var strState = strStats[v];
+                    writer.Write("(\""u8);
+                    writer.Write(meshName);
+                    writer.Write("\", "u8);
+                    Core.Items.WriteMeshesImodBits(writer, meshBits);
+                    writer.Write((byte)')');
 
-                    if (bType == HORSE_TYPE && strState == "shoot_speed")
-                        strState = "horse_speed";
-                    else if (bType == HORSE_TYPE && strState == "spd_rtng")
-                        strState = "horse_maneuver";
-                    else if (bType == GOODS_TYPE && strState == "head_armor")
-                        strState = "food_quality";
-                    else if ((bType == BOW_TYPE || bType == CROSSBOW_TYPE || bType == MUSKET_TYPE || bType == PISTOL_TYPE) && strState == "leg_armor")
-                        strState = "accuracy";
+                    if (m != meshesCount - 1)
+                        writer.Write((byte)',');
+                }
 
-                    if (iValue == 0) continue;
+                writer.Write("], "u8);
+
+                //var itemFlags = reader.ReadUInt64();
+                //var itemCaps = reader.ReadUInt64();
+                var (itemFlags, itemCaps) = reader.ReadUInt64Pair();
+
+                WriteFlags(writer, itemFlags, out var itemType);
+                writer.Write(", "u8);
+                Core.Items.WriteCapabilities(writer, itemCaps);
+                writer.Write((byte)',');
+
+                var cost = reader.ReadInt32();
+                var imodBits = reader.ReadUInt64();
+                var weight = reader.ReadDouble();
+
+                writer.Write(cost);
+                writer.Write(", weight("u8);
+                writer.Write(weight);
+                writer.Write((byte)')');
+
+                for (var v = 0; v < 12; v++)
+                {
+                    var val = reader.ReadInt32();
+                    if (val == 0)
+                        continue;
+
+                    writer.Write((byte)'|');
 
                     if (v >= 10)
                     {
-                        int iDamage = iValue & 0xFF;
-                        int iDamageType = (iValue - iDamage) >> 8;
-                        var strDamageType = "";
-                        switch (iDamageType)
+                        var damage = val & 0xFF;
+                        var damageType = (val - damage) >> 8;
+
+                        if (itemType == HORSE_TYPE && v == 10 && damageType == 0)
                         {
-                            case 0:
-                                strDamageType = "cut";
-                                break;
-                            case 1:
-                                strDamageType = "pierce";
-                                break;
-                            case 2:
-                                strDamageType = "blunt";
-                                break;
+                            writer.Write("horse_charge("u8);
+                            writer.Write(damage);
                         }
-                        if (bType == HORSE_TYPE && strState == "thrust_damage" && iDamageType == 0)
-                            strItemStats += $"|horse_charge({iDamage})";
                         else
-                            strItemStats += $"|{strState}({iDamage}, {strDamageType})";
+                        {
+                            writer.Write(v == 10 ? "thrust_damage("u8 : "swing_damage("u8);
+                            writer.Write(damage);
+                            writer.Write(", "u8);
+                            writer.Write(damageType switch
+                            {
+                                0 => "cut"u8,
+                                1 => "pierce"u8,
+                                2 => "blunt"u8,
+                                _ => default
+                            });
+                        }
                     }
                     else
-                        strItemStats += $"|{strState}({iValue})";
-                }
-                fSource.Write("{0}, {1}, {2}", iCost, strItemStats, Core.Items.DecompileImodBits(dwImodBits));
-
-                var iTriggers = fItems.GetInt();
-                if (iTriggers != 0)
-                {
-                    fSource.Write(", [\r\n    ");
-                    for (int t = 0; t < iTriggers; t++)
                     {
-                        var dInterval = fItems.GetDouble();
-                        fSource.WriteLine("({0}, [", Common.GetTriggerParam(dInterval));
+                        var statName = v switch
+                        {
+                            0 => "abundance"u8,
+                            1 => itemType == GOODS_TYPE ? "food_quality"u8 : "head_armor"u8,
+                            2 => "body_armor"u8,
+                            3 => itemType is BOW_TYPE or CROSSBOW_TYPE or MUSKET_TYPE or PISTOL_TYPE ? "accuracy"u8 : "leg_armor"u8,
+                            4 => "difficulty"u8,
+                            5 => "hit_points"u8,
+                            6 => itemType == HORSE_TYPE ? "horse_maneuver"u8 : "spd_rtng"u8,
+                            7 => itemType == HORSE_TYPE ? "horse_speed"u8 : "shoot_speed"u8,
+                            8 => "weapon_length"u8,
+                            _ => "max_ammo"u8
+                        };
 
-                        var iRecords = fItems.GetInt();
-                        //memcpy(indention, "      ", 7);
-                        Common.PrintStatement(ref fItems, ref fSource, iRecords, "      ");
-
-                        fSource.Write("    ]),\r\n   ");
+                        writer.Write(statName);
+                        writer.Write((byte)'(');
+                        writer.Write(val);
                     }
-                    fSource.Write("]");
+
+                    writer.Write((byte)')');
+                }
+
+                writer.Write(", "u8);
+                Core.Items.WriteImodBits(writer, imodBits);
+
+                var triggersCount = reader.ReadInt32();
+                if (triggersCount != 0)
+                {
+                    writer.Write(", [\n    "u8);
+                    for (var t = 0; t < triggersCount; t++)
+                    {
+                        var interval = reader.ReadDouble();
+                        writer.Write((byte)'(');
+                        ctx.WriteTriggerParam(writer, interval);
+                        writer.WriteLine(", ["u8);
+
+                        var recordsCount = reader.ReadInt32();
+                        ctx.PrintStatement(reader, writer, recordsCount, "      "u8);
+
+                        writer.Write("    ]),\n   "u8);
+                    }
+                    writer.Write((byte)']');
                 }
                 else
-                    fSource.Write(", []");
+                {
+                    writer.Write(", []"u8);
+                }
 
-                fSource.WriteLine("],");
+                writer.WriteLine("],"u8);
             }
 
-            fSource.Write("]");
-            fSource.Close();
-            fItems.Close();
+            writer.Write((byte)']');
 
-            Common.GenerateId("ID_items.py", Common.Items, "itm");
+            ctx.GenerateId("ID_items.py", ctx.Items, "itm"u8);
         }
     }
 }

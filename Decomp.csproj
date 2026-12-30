@@ -1,325 +1,123 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="packages\Microsoft.CodeAnalysis.FxCopAnalyzers.2.9.8\build\Microsoft.CodeAnalysis.FxCopAnalyzers.props" Condition="Exists('packages\Microsoft.CodeAnalysis.FxCopAnalyzers.2.9.8\build\Microsoft.CodeAnalysis.FxCopAnalyzers.props')" />
-  <Import Project="packages\Microsoft.NetFramework.Analyzers.2.9.8\build\Microsoft.NetFramework.Analyzers.props" Condition="Exists('packages\Microsoft.NetFramework.Analyzers.2.9.8\build\Microsoft.NetFramework.Analyzers.props')" />
-  <Import Project="packages\Microsoft.NetCore.Analyzers.2.9.8\build\Microsoft.NetCore.Analyzers.props" Condition="Exists('packages\Microsoft.NetCore.Analyzers.2.9.8\build\Microsoft.NetCore.Analyzers.props')" />
-  <Import Project="packages\Microsoft.CodeQuality.Analyzers.2.9.8\build\Microsoft.CodeQuality.Analyzers.props" Condition="Exists('packages\Microsoft.CodeQuality.Analyzers.2.9.8\build\Microsoft.CodeQuality.Analyzers.props')" />
-  <Import Project="packages\Microsoft.CodeAnalysis.VersionCheckAnalyzer.2.9.8\build\Microsoft.CodeAnalysis.VersionCheckAnalyzer.props" Condition="Exists('packages\Microsoft.CodeAnalysis.VersionCheckAnalyzer.2.9.8\build\Microsoft.CodeAnalysis.VersionCheckAnalyzer.props')" />
-  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{E1BE4F3E-9786-4CB9-BFA1-51A817B6520C}</ProjectGuid>
-    <OutputType>WinExe</OutputType>
-    <AppDesignerFolder>Properties</AppDesignerFolder>
-    <RootNamespace>Decomp</RootNamespace>
-    <AssemblyName>Decomp</AssemblyName>
-    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
-    <FileAlignment>512</FileAlignment>
-    <ProjectTypeGuids>{60dc8134-eba5-43b8-bcc9-bb4bc16c2548};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
-    <WarningLevel>4</WarningLevel>
-    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
-    <PublishUrl>publish\</PublishUrl>
-    <Install>true</Install>
-    <InstallFrom>Disk</InstallFrom>
-    <UpdateEnabled>false</UpdateEnabled>
-    <UpdateMode>Foreground</UpdateMode>
-    <UpdateInterval>7</UpdateInterval>
-    <UpdateIntervalUnits>Days</UpdateIntervalUnits>
-    <UpdatePeriodically>false</UpdatePeriodically>
-    <UpdateRequired>false</UpdateRequired>
-    <MapFileExtensions>true</MapFileExtensions>
-    <ApplicationRevision>0</ApplicationRevision>
-    <ApplicationVersion>1.0.0.%2a</ApplicationVersion>
-    <IsWebBootstrapper>false</IsWebBootstrapper>
-    <UseApplicationTrust>false</UseApplicationTrust>
-    <BootstrapperEnabled>true</BootstrapperEnabled>
-    <NuGetPackageImportStamp>
-    </NuGetPackageImportStamp>
-    <TargetFrameworkProfile />
+	  <TargetFrameworks>net10.0-windows;net10.0</TargetFrameworks>
+	  <StartupObject>Decomp.Program</StartupObject>
+	  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+	  <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+	  <ApplicationManifest>app.manifest</ApplicationManifest>	  
+	  <ApplicationIcon>knight.ico</ApplicationIcon>
+
+	  <AssemblyTitle>Mount &amp; Blade: Warband Decompiler</AssemblyTitle>
+	  <Description>Mount &amp; Blade: Warband Decompiler</Description>
+	  <Company>Jan Rudźko aka Janycz (or Cuellius), thanks Aeldarian, K700, Leonion, Polajrnik, VonDegurechaff, and YaseenAlali</Company>
+	  <Authors>Jan Rudźko aka Janycz (or Cuellius)</Authors>
+	  <Product>M&amp;B Blade: Warband Decompiler v.3.0.0</Product>
+	  <Copyright>Copyright (C) Jan Rudźko aka Janycz 2013--2027</Copyright>
+	  <Version>3.0.0</Version>
+	  <AssemblyVersion>3.0.0.0</AssemblyVersion>
+	  <FileVersion>3.0.0.0</FileVersion>
+
+	  <NeutralLanguage>en</NeutralLanguage>
+
+	  <AnalysisLevel>latest-all</AnalysisLevel>
+
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <PlatformTarget>AnyCPU</PlatformTarget>
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <LangVersion>8</LangVersion>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <PlatformTarget>AnyCPU</PlatformTarget>
-    <DebugType>pdbonly</DebugType>
-    <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Prefer32Bit>false</Prefer32Bit>
-    <LangVersion>8</LangVersion>
-  </PropertyGroup>
-  <PropertyGroup>
-    <ApplicationIcon>knight.ico</ApplicationIcon>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x86'">
-    <DebugSymbols>true</DebugSymbols>
-    <OutputPath>bin\x86\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <DebugType>full</DebugType>
-    <PlatformTarget>x86</PlatformTarget>
-    <ErrorReport>prompt</ErrorReport>
-    <CodeAnalysisRuleSet>MinimumRecommendedRules.ruleset</CodeAnalysisRuleSet>
-    <Prefer32Bit>true</Prefer32Bit>
-    <LangVersion>8</LangVersion>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x86'">
-    <OutputPath>bin\x86\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Optimize>true</Optimize>
-    <DebugType>pdbonly</DebugType>
-    <PlatformTarget>x86</PlatformTarget>
-    <ErrorReport>prompt</ErrorReport>
-    <CodeAnalysisRuleSet>MinimumRecommendedRules.ruleset</CodeAnalysisRuleSet>
-    <Prefer32Bit>true</Prefer32Bit>
-    <LangVersion>8</LangVersion>
-  </PropertyGroup>
+
+	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+		<Compile Remove="**\*.xaml.cs" />
+		<Compile Remove="Windows\**" />
+		<Compile Remove="**\NativeClipboard.cs" />
+		<Compile Remove="**\OpenFileOrFolderDialog.cs" />
+		<Compile Remove="**\AssemblyInfo.cs" />
+		<None Include="**\*.xaml" />
+	</ItemGroup>
+
+	<PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+		<OutputType>WinExe</OutputType>
+		<UseWPF>true</UseWPF>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+		<OutputType>Exe</OutputType>
+		<EnableDefaultPageItems>false</EnableDefaultPageItems>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+		<PublishSingleFile>true</PublishSingleFile>
+		<SelfContained>false</SelfContained>
+		<DebugType>embedded</DebugType>
+	</PropertyGroup>
+
+	<Target Name="PackageSingleFilesOnBuild" AfterTargets="Build" Condition="'$(TargetFramework)' == '' and '$(IsPackaging)' != 'true'">
+		<Exec Command="dotnet publish &quot;$(MSBuildProjectFullPath)&quot; -c $(Configuration) -f net10.0-windows -r win-x64 -p:IsPackaging=true --nologo" />
+		<Exec Command="dotnet publish &quot;$(MSBuildProjectFullPath)&quot; -c $(Configuration) -f net10.0 -r win-x64 -p:IsPackaging=true --nologo" />
+		<Exec Command="dotnet publish &quot;$(MSBuildProjectFullPath)&quot; -c $(Configuration) -f net10.0 -r linux-x64 -p:IsPackaging=true --nologo" />
+	</Target>
+
+	<Target Name="GenerateCliWrapperOnPublish" AfterTargets="Publish" Condition="'$(TargetFramework)' == 'net10.0-windows'">
+		<PropertyGroup>
+			<CliWrapperContent>@echo off
+start /wait "" "%~dp0$(AssemblyName).exe" --console %*
+exit /b %ERRORLEVEL%</CliWrapperContent>
+		</PropertyGroup>
+		<WriteLinesToFile File="$(PublishDir)$(AssemblyName).cmd" Lines="$(CliWrapperContent)" Overwrite="true" Encoding="ASCII" />
+	</Target>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+		<GenerateProgramFile>false</GenerateProgramFile>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(Configuration)' == 'Debug'">
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+		<PackageReference Include="xunit" Version="2.9.3" />
+		<PackageReference Include="xunit.runner.visualstudio" Version="3.0.2">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+	</ItemGroup>
+
   <ItemGroup>
-    <Reference Include="System" />
-    <Reference Include="System.Xml" />
-    <Reference Include="Microsoft.CSharp" />
-    <Reference Include="System.Core" />
-    <Reference Include="System.Xml.Linq" />
-    <Reference Include="System.Net.Http" />
-    <Reference Include="System.Xaml">
-      <RequiredTargetFramework>4.0</RequiredTargetFramework>
-    </Reference>
-    <Reference Include="WindowsBase" />
-    <Reference Include="PresentationCore" />
-    <Reference Include="PresentationFramework" />
+    <None Remove="Windows\Images\copy.png" />
+    <None Remove="Windows\Images\cut.png" />
+    <None Remove="Windows\Images\error2.png" />
+    <None Remove="Windows\Images\help.png" />
+    <None Remove="Windows\Images\knight.ico" />
+    <None Remove="Windows\Images\knight.png" />
+    <None Remove="Windows\Images\paste.png" />
   </ItemGroup>
-  <ItemGroup>
-    <ApplicationDefinition Include="Application.xaml">
-      <Generator>MSBuild:Compile</Generator>
-      <SubType>Designer</SubType>
-    </ApplicationDefinition>
-    <Compile Include="Core\Animations.cs" />
-    <Compile Include="Core\Caribbean\Skins.cs" />
-    <Compile Include="Core\Caribbean\Troops.cs" />
-    <Compile Include="Core\Common.cs" />
-    <Compile Include="Core\Decompiler.cs" />
-    <Compile Include="Core\Dialogs.cs" />
-    <Compile Include="Core\Factions.cs" />
-    <Compile Include="Core\Operators\Caribbean.cs" />
-    <Compile Include="Core\Operators\Vanilla.cs" />
-    <Compile Include="Core\Win32BinaryFileReader.cs" />
-    <Compile Include="Core\Win32FileReader.cs" />
-    <Compile Include="Core\Flora.cs" />
-    <Compile Include="Core\GroundSpecs.cs" />
-    <Compile Include="Core\Header.cs" />
-    <Compile Include="Core\InfoPages.cs" />
-    <Compile Include="Core\Items.cs" />
-    <Compile Include="Core\MapIcons.cs" />
-    <Compile Include="Core\Menus.cs" />
-    <Compile Include="Core\Meshes.cs" />
-    <Compile Include="Core\MissionTemplates.cs" />
-    <Compile Include="Core\Music.cs" />
-    <Compile Include="Core\Operators\Operator.cs" />
-    <Compile Include="Core\Operators\Warband1153.cs" />
-    <Compile Include="Core\Operators\Warband1171.cs" />
-    <Compile Include="Core\Operators\WarbandScriptEnhancer320.cs" />
-    <Compile Include="Core\Operators\WarbandScriptEnhancer450.cs" />
-    <Compile Include="Core\ParticleSystems.cs" />
-    <Compile Include="Core\Parties.cs" />
-    <Compile Include="Core\PartyTemplates.cs" />
-    <Compile Include="Core\Postfx.cs" />
-    <Compile Include="Core\Presentations.cs" />
-    <Compile Include="Core\Quests.cs" />
-    <Compile Include="Core\SceneProps.cs" />
-    <Compile Include="Core\Scenes.cs" />
-    <Compile Include="Core\Scripts.cs" />
-    <Compile Include="Core\Shaders\Shaders.cs" />
-    <Compile Include="Core\SimpleTriggers.cs" />
-    <Compile Include="Core\Skills.cs" />
-    <Compile Include="Core\Skins.cs" />
-    <Compile Include="Core\Skyboxes.cs" />
-    <Compile Include="Core\Sounds.cs" />
-    <Compile Include="Core\Strings.cs" />
-    <Compile Include="Core\TableauMaterials.cs" />
-    <Compile Include="Core\Text.cs" />
-    <Compile Include="Core\Trie.cs" />
-    <Compile Include="Core\Triggers.cs" />
-    <Compile Include="Core\Troops.cs" />
-    <Compile Include="Core\Vanilla\Animations.cs" />
-    <Compile Include="Core\Vanilla\Dialogs.cs" />
-    <Compile Include="Core\Vanilla\Items.cs" />
-    <Compile Include="Core\Vanilla\Sounds.cs" />
-    <Compile Include="Core\Vanilla\Troops.cs" />
-    <Compile Include="Core\QuickStrings.cs" />
-    <Compile Include="Core\Win32FileWriter.cs" />
-    <Compile Include="Core\WSE2\PhysicsMaterials.cs" />
-    <Compile Include="Core\WSE2\Shaders.cs" />
-    <Compile Include="Windows\AboutWindow.xaml.cs">
-      <DependentUpon>AboutWindow.xaml</DependentUpon>
-    </Compile>
-    <Compile Include="Windows\ControlsMethods.cs" />
-    <Compile Include="Windows\ErrorWindow.xaml.cs">
-      <DependentUpon>ErrorWindow.xaml</DependentUpon>
-    </Compile>
-    <Compile Include="Windows\HelpWindow.xaml.cs">
-      <DependentUpon>HelpWindow.xaml</DependentUpon>
-    </Compile>
-    <Compile Include="Windows\HtmlConverter\HtmlCssParser.cs" />
-    <Compile Include="Windows\HtmlConverter\HtmlFromXamlConverter.cs" />
-    <Compile Include="Windows\HtmlConverter\HtmlLexicalAnalyzer.cs" />
-    <Compile Include="Windows\HtmlConverter\HtmlParser.cs" />
-    <Compile Include="Windows\HtmlConverter\HtmlSchema.cs" />
-    <Compile Include="Windows\HtmlConverter\HtmlTokenType.cs" />
-    <Compile Include="Windows\HtmlConverter\HtmlToXamlConverter.cs" />
-    <Compile Include="Windows\Styles\VS2012WindowStyle.xaml.cs">
-      <DependentUpon>VS2012WindowStyle.xaml</DependentUpon>
-    </Compile>
-    <Compile Include="Windows\WindowCustomSystemMenu.cs" />
-    <Page Include="Languages\Russian.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Languages\English.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Windows\AboutWindow.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Windows\AutoCompleteTextBox.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Windows\CustomContextSystemMenu.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Windows\ErrorWindow.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Windows\HelpWindow.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Windows\MainWindow.xaml">
-      <Generator>MSBuild:Compile</Generator>
-      <SubType>Designer</SubType>
-    </Page>
-    <Compile Include="Application.xaml.cs">
-      <DependentUpon>Application.xaml</DependentUpon>
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Include="Windows\AutoCompleteTextBox.xaml.cs">
-      <DependentUpon>AutoCompleteTextBox.xaml</DependentUpon>
-    </Compile>
-    <Compile Include="Windows\OpenFileOrFolderDialog.cs" />
-    <Compile Include="Windows\MainWindow.xaml.cs">
-      <DependentUpon>MainWindow.xaml</DependentUpon>
-      <SubType>Code</SubType>
-    </Compile>
-    <Page Include="Windows\Styles\VS2012WindowStyle.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="Properties\AssemblyInfo.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Include="Properties\Resources.Designer.cs">
-      <AutoGen>True</AutoGen>
-      <DesignTime>True</DesignTime>
-      <DependentUpon>Resources.resx</DependentUpon>
-    </Compile>
-    <Compile Include="Properties\Settings.Designer.cs">
-      <AutoGen>True</AutoGen>
-      <DependentUpon>Settings.settings</DependentUpon>
-      <DesignTimeSharedInput>True</DesignTimeSharedInput>
-    </Compile>
-    <EmbeddedResource Include="Properties\Resources.resx">
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
-    </EmbeddedResource>
-    <None Include=".editorconfig" />
-    <None Include="packages.config" />
-    <None Include="Properties\Settings.settings">
-      <Generator>SettingsSingleFileGenerator</Generator>
-      <LastGenOutput>Settings.Designer.cs</LastGenOutput>
-    </None>
-    <AppDesigner Include="Properties\" />
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="App.config" />
-  </ItemGroup>
-  <ItemGroup>
-    <Resource Include="Windows\Images\knight.ico" />
-    <Resource Include="Windows\Images\knight.png" />
-  </ItemGroup>
-  <ItemGroup>
-    <Resource Include="Windows\Images\error2.png" />
-  </ItemGroup>
-  <ItemGroup>
-    <Resource Include="knight.ico" />
-  </ItemGroup>
-  <ItemGroup>
-    <BootstrapperPackage Include=".NETFramework,Version=v4.5.2">
-      <Visible>False</Visible>
-      <ProductName>Microsoft .NET Framework 4.5.2 %28x86 and x64%29</ProductName>
-      <Install>true</Install>
-    </BootstrapperPackage>
-    <BootstrapperPackage Include="Microsoft.Net.Framework.3.5.SP1">
-      <Visible>False</Visible>
-      <ProductName>.NET Framework 3.5 SP1</ProductName>
-      <Install>false</Install>
-    </BootstrapperPackage>
-  </ItemGroup>
-  <ItemGroup>
-    <Resource Include="Windows\Images\copy.png" />
-    <Resource Include="Windows\Images\cut.png" />
-    <Resource Include="Windows\Images\paste.png" />
-  </ItemGroup>
-  <ItemGroup>
-    <Resource Include="Windows\Images\help.png" />
-  </ItemGroup>
-  <ItemGroup>
-    <Analyzer Include="packages\Microsoft.CodeAnalysis.VersionCheckAnalyzer.2.9.8\analyzers\dotnet\cs\Microsoft.CodeAnalysis.VersionCheckAnalyzer.resources.dll" />
-    <Analyzer Include="packages\Microsoft.CodeAnalysis.VersionCheckAnalyzer.2.9.8\analyzers\dotnet\Microsoft.CodeAnalysis.VersionCheckAnalyzer.dll" />
-    <Analyzer Include="packages\Microsoft.CodeQuality.Analyzers.2.9.8\analyzers\dotnet\cs\Humanizer.dll" />
-    <Analyzer Include="packages\Microsoft.CodeQuality.Analyzers.2.9.8\analyzers\dotnet\cs\Microsoft.CodeQuality.Analyzers.dll" />
-    <Analyzer Include="packages\Microsoft.CodeQuality.Analyzers.2.9.8\analyzers\dotnet\cs\Microsoft.CodeQuality.CSharp.Analyzers.dll" />
-    <Analyzer Include="packages\Microsoft.NetCore.Analyzers.2.9.8\analyzers\dotnet\cs\Microsoft.NetCore.Analyzers.dll" />
-    <Analyzer Include="packages\Microsoft.NetCore.Analyzers.2.9.8\analyzers\dotnet\cs\Microsoft.NetCore.CSharp.Analyzers.dll" />
-    <Analyzer Include="packages\Microsoft.NetFramework.Analyzers.2.9.8\analyzers\dotnet\cs\Microsoft.NetFramework.Analyzers.dll" />
-    <Analyzer Include="packages\Microsoft.NetFramework.Analyzers.2.9.8\analyzers\dotnet\cs\Microsoft.NetFramework.CSharp.Analyzers.dll" />
-  </ItemGroup>
-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
-  <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
-    <PropertyGroup>
-      <ErrorText>This project references NuGet package(s) that are missing on this computer. Use NuGet Package Restore to download them.  For more information, see http://go.microsoft.com/fwlink/?LinkID=322105. The missing file is {0}.</ErrorText>
-    </PropertyGroup>
-    <Error Condition="!Exists('packages\Microsoft.CodeAnalysis.VersionCheckAnalyzer.2.9.8\build\Microsoft.CodeAnalysis.VersionCheckAnalyzer.props')" Text="$([System.String]::Format('$(ErrorText)', 'packages\Microsoft.CodeAnalysis.VersionCheckAnalyzer.2.9.8\build\Microsoft.CodeAnalysis.VersionCheckAnalyzer.props'))" />
-    <Error Condition="!Exists('packages\Microsoft.CodeQuality.Analyzers.2.9.8\build\Microsoft.CodeQuality.Analyzers.props')" Text="$([System.String]::Format('$(ErrorText)', 'packages\Microsoft.CodeQuality.Analyzers.2.9.8\build\Microsoft.CodeQuality.Analyzers.props'))" />
-    <Error Condition="!Exists('packages\Microsoft.NetCore.Analyzers.2.9.8\build\Microsoft.NetCore.Analyzers.props')" Text="$([System.String]::Format('$(ErrorText)', 'packages\Microsoft.NetCore.Analyzers.2.9.8\build\Microsoft.NetCore.Analyzers.props'))" />
-    <Error Condition="!Exists('packages\Microsoft.NetFramework.Analyzers.2.9.8\build\Microsoft.NetFramework.Analyzers.props')" Text="$([System.String]::Format('$(ErrorText)', 'packages\Microsoft.NetFramework.Analyzers.2.9.8\build\Microsoft.NetFramework.Analyzers.props'))" />
-    <Error Condition="!Exists('packages\Microsoft.CodeAnalysis.FxCopAnalyzers.2.9.8\build\Microsoft.CodeAnalysis.FxCopAnalyzers.props')" Text="$([System.String]::Format('$(ErrorText)', 'packages\Microsoft.CodeAnalysis.FxCopAnalyzers.2.9.8\build\Microsoft.CodeAnalysis.FxCopAnalyzers.props'))" />
-  </Target>
-  <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
-       Other similar extension points exist, see Microsoft.Common.targets.
-  <Target Name="BeforeBuild">
-  </Target>
-  <Target Name="AfterBuild">
-  </Target>
-  -->
+
+	<ItemGroup>
+		<ApplicationDefinition Include="Application.xaml">
+			<Generator>MSBuild:Compile</Generator>
+			<SubType>Designer</SubType>
+		</ApplicationDefinition>
+	</ItemGroup>
+
+	<ItemGroup>
+	  <Resource Include="Windows\Images\copy.png" />
+	  <Resource Include="Windows\Images\cut.png" />
+	  <Resource Include="Windows\Images\error2.png" />
+	  <Resource Include="Windows\Images\help.png" />
+	  <Resource Include="Windows\Images\knight.ico" />
+	  <Resource Include="Windows\Images\knight.png" />
+	  <Resource Include="Windows\Images\paste.png" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Include="Languages\English.xaml" LogicalName="English.xaml" />
+		<EmbeddedResource Include="Languages\Russian.xaml" LogicalName="Russian.xaml" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Include="LICENSE" />
+		<EmbeddedResource Include="THIRD_PARTY_NOTICES.md" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Remove="BuildReleases.cs" />
+		<None Include="BuildReleases.cs" />
+	</ItemGroup>
+
 </Project>

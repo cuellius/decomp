@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Decomp": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_GCHeapHardLimit": "0x12C00000"
+      }
+    }
+  }
+}

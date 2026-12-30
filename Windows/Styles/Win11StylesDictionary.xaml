@@ -1,0 +1,436 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:system="clr-namespace:System;assembly=System.Runtime">
+
+    <Style x:Key="Win11AccentButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="#0067C0" />
+        <Setter Property="BorderBrush" Value="#005FB8" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
+        <Setter Property="Padding" Value="16,5" />
+        <Setter Property="MinWidth" Value="96" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="4"
+                        Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                      VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#1975C5" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#1975C5" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#3183CA" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#3183CA" />
+                            <Setter Property="Foreground" Value="#E6FFFFFF" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="#CCCCCC" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#CCCCCC" />
+                            <Setter Property="Foreground" Value="#888888" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Win11SecondaryButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="#FBFBFB" />
+        <Setter Property="BorderBrush" Value="#D1D1D1" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#1A1A1A" />
+        <Setter Property="Padding" Value="16,5" />
+        <Setter Property="MinWidth" Value="96" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="4"
+                        Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                      VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#F4F4F4" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#C6C6C6" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#EEEEEE" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#BDBDBD" />
+                            <Setter Property="Foreground" Value="#5C5C5C" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="#F5F5F5" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#E0E0E0" />
+                            <Setter Property="Foreground" Value="#A0A0A0" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Win11ShortButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="#FBFBFB" />
+        <Setter Property="BorderBrush" Value="#D1D1D1" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#1A1A1A" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="4"
+                    Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                  VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#F4F4F4" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#C6C6C6" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#EEEEEE" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#BDBDBD" />
+                            <Setter Property="Foreground" Value="#5C5C5C" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="#F5F5F5" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#E0E0E0" />
+                            <Setter Property="Foreground" Value="#A0A0A0" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+
+    <Style x:Key="Win11TextBoxStyle" TargetType="TextBox">
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#D1D1D1" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#1A1A1A" />
+        <Setter Property="CaretBrush" Value="#1A1A1A" />
+        <Setter Property="SelectionBrush" Value="#0067C0" />
+        <Setter Property="Padding" Value="5,0" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Bd"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="4">
+                        <Grid>
+                            <!-- Mandatory PART_ContentHost for rendering text and the cursor in WPF -->
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden"
+                                          VerticalScrollBarVisibility="Hidden" />
+
+                            <!-- Signature blue accent indicator at the bottom when focused (2px) -->
+                            <Border x:Name="FocusIndicator"
+                                    Height="2"
+                                    VerticalAlignment="Bottom"
+                                    Background="#0067C0"
+                                    CornerRadius="0,0,3,3"
+                                    Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FCFCFC" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#BDBDBD" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FFFFFF" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#D1D1D1" />
+                            <Setter TargetName="FocusIndicator" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="#F5F5F5" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#E0E0E0" />
+                            <Setter Property="Foreground" Value="#9E9E9E" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+
+
+    <Style x:Key="Win11LongTextBoxStyle" TargetType="TextBox">
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#D1D1D1" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="1"></Setter>
+        <Setter Property="Foreground" Value="#1A1A1A" />
+        <Setter Property="CaretBrush" Value="#1A1A1A" />
+        <Setter Property="SelectionBrush" Value="#0067C0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Bd"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="4">
+                        <Grid>
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                  Margin="{TemplateBinding Padding}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  Focusable="False"
+                                  HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollBarVisibility="Hidden" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FCFCFC" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#BDBDBD" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FFFFFF" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#D1D1D1" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="#F5F5F5" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#E0E0E0" />
+                            <Setter Property="Foreground" Value="#9E9E9E" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Win11CheckBoxStyle" TargetType="{x:Type CheckBox}">
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Foreground" Value="#1B1B1B" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <StackPanel Orientation="Horizontal" Background="Transparent" VerticalAlignment="Center">
+                        <Border x:Name="Box" Width="13" Height="13" CornerRadius="3"
+                            VerticalAlignment="Center"
+                            Background="#FFFFFF" BorderBrush="#8A8A8A" BorderThickness="1">
+                            <TextBlock x:Name="Glyph" FontFamily="Segoe MDL2 Assets" Text="&#xE73E;"
+                                   FontSize="8.5" FontWeight="Bold" Foreground="#FFFFFF"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Margin="0,0.5,0,0" Visibility="Collapsed" />
+                        </Border>
+                        <ContentPresenter Margin="4,0,0,2" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="#F5F5F5" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{x:Static SystemParameters.WindowGlassBrush}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{x:Static SystemParameters.WindowGlassBrush}" />
+                            <Setter TargetName="Glyph" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="Box" Property="Background" Value="{x:Static SystemParameters.WindowGlassBrush}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{x:Static SystemParameters.WindowGlassBrush}" />
+                            <Setter TargetName="Glyph" Property="Text" Value="&#xE73C;" />
+                            <Setter TargetName="Glyph" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+
+    <!-- Style for an item within a ComboBox drop-down list (WinUI 3, with a blue pill-shaped indicator on the left) -->
+    <Style x:Key="Win11ComboBoxItemStyle" TargetType="{x:Type ComboBoxItem}">
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Margin" Value="4,1" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="#1B1B1B" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ComboBoxItem}">
+                    <Border x:Name="ItemBorder"
+                        Background="{TemplateBinding Background}"
+                        CornerRadius="4"
+                        Padding="{TemplateBinding Padding}">
+                        <Grid>
+                            <!-- A vertical accent stripe on the left side of the selected item (a signature Win11 detail) -->
+                            <Border x:Name="SelectionPill"
+                                Width="3"
+                                Height="14"
+                                HorizontalAlignment="Left"
+                                Margin="-10,0,0,0"
+                                CornerRadius="1.5"
+                                Background="{x:Static SystemParameters.WindowGlassBrush}"
+                                Visibility="Collapsed" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="ItemBorder" Property="Background" Value="#F0F0F0" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="ItemBorder" Property="Background" Value="#EBEBEB" />
+                            <Setter TargetName="SelectionPill" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="#9E9E9E" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Win11ComboBoxStyle" TargetType="{x:Type ComboBox}">
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="10,0,28,1" />
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="Foreground" Value="#1B1B1B" />
+        <Setter Property="BorderBrush" Value="#D6D6D6" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource Win11ComboBoxItemStyle}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ComboBox}">
+                    <Grid x:Name="MainGrid">
+                        <ToggleButton x:Name="ToggleButton"
+                              Focusable="False"
+                              ClickMode="Press"
+                              IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                                    <Border x:Name="MainBorder"
+                                    Background="#FFFFFF"
+                                    BorderBrush="#D6D6D6"
+                                    BorderThickness="1"
+                                    CornerRadius="4">
+                                        <Grid>
+                                            <Border x:Name="BottomElevationBorder"
+                                            Height="1"
+                                            VerticalAlignment="Bottom"
+                                            Background="#8C8C8C"
+                                            Opacity="0.45" />
+                                            <TextBlock x:Name="Chevron"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               Text="&#xE70D;"
+                                               FontSize="10"
+                                               Foreground="#555555"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,10,0" />
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="MainBorder" Property="Background" Value="#F9F9F9" />
+                                            <Setter TargetName="MainBorder" Property="BorderBrush" Value="#C8C8C8" />
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="MainBorder" Property="Background" Value="#F3F3F3" />
+                                            <Setter TargetName="Chevron" Property="Margin" Value="0,1,10,0" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="MainBorder" Property="Background" Value="#F6F6F6" />
+                                            <Setter TargetName="BottomElevationBorder" Property="Background" Value="{x:Static SystemParameters.WindowGlassBrush}" />
+                                            <Setter TargetName="BottomElevationBorder" Property="Height" Value="2" />
+                                            <Setter TargetName="BottomElevationBorder" Property="Opacity" Value="1" />
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter TargetName="MainBorder" Property="Background" Value="#F5F5F5" />
+                                            <Setter TargetName="MainBorder" Property="BorderBrush" Value="#E2E2E2" />
+                                            <Setter TargetName="Chevron" Property="Opacity" Value="0.4" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+
+                        <!-- Selected value (IsHitTestVisible="False", so that clicks pass through the text on the ToggleButton) -->
+                        <ContentPresenter x:Name="ContentSite"
+                                  IsHitTestVisible="False"
+                                  Content="{TemplateBinding SelectionBoxItem}"
+                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                  Margin="{TemplateBinding Padding}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+
+                        <!-- Win11-style popup drop-down list -->
+                        <Popup x:Name="Popup"
+                       Placement="Bottom"
+                       VerticalOffset="4"
+                       IsOpen="{TemplateBinding IsDropDownOpen}"
+                       AllowsTransparency="True"
+                       Focusable="False"
+                       PopupAnimation="Fade">
+                            <Grid x:Name="DropDown"
+                          SnapsToDevicePixels="True"
+                          MinWidth="{TemplateBinding ActualWidth}"
+                          MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                          Margin="6,2,6,8">
+                                <Border x:Name="DropDownBorder"
+                                Background="#FCFCFC"
+                                BorderBrush="#D6D6D6"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="0,3">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.14" Color="#000000" />
+                                    </Border.Effect>
+                                    <ScrollViewer Margin="0" SnapsToDevicePixels="True" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Grid>
+                        </Popup>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

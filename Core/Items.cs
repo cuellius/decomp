@@ -1,520 +1,817 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Text;
-using BYTE = System.Byte;
-using WORD = System.UInt16;
-using DWORD64 = System.UInt64;
+using Decomp.Core.IO;
+using Decomp.Core.Operators;
 
 namespace Decomp.Core
 {
     public static class Items
     {
-        public static string[] Initialize()
+        public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "item_kinds1.txt"))) return Array.Empty<string>();
+            var inputPath = ctx.ResolveFullFilePath("item_kinds1.txt");
+            if (!File.Exists(inputPath))
+                return [];
 
-            var fId = new Text(Path.Combine(Common.InputPath, "item_kinds1.txt"));
-            fId.GetString();
-            var n = Convert.ToInt32(fId.GetString(), CultureInfo.GetCultureInfo("en-US"));
-            var aItems = new string[n];
-            for (int i = 0; i < n; i++)
+            using var reader = new TokenizingFileReader(inputPath);
+            reader.SkipLine(); // "itemsfile version 3"
+            var count = reader.ReadInt32();
+
+            var items = new byte[count][];
+            for (var i = 0; i < count; i++)
             {
-                var strId = fId.GetWord();
-                aItems[i] = strId.Remove(0, 4);
-                fId.GetWord();
-                fId.GetWord();
+                if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                    break;
 
-                var iMeshes = fId.GetInt();
+                var idSpan = rawId.Length > 4 ? rawId[4..] : rawId; // cut "itm_"
+                items[i] = idSpan.ToArray();
 
-                for (int m = 0; m < iMeshes; m++)
+                // skip name and plural
+                reader.SkipLexem();
+                reader.SkipLexem();
+
+                var meshesCount = reader.ReadInt32();
+                for (var m = 0; m < meshesCount * 2; m++)
+                    reader.SkipLexem();
+
+                // Skip 17 numerical parameters of the item
+                for (var v = 0; v < 17; v++)
+                    reader.SkipLexem();
+
+                var factionsCount = reader.ReadInt32();
+                for (var j = 0; j < factionsCount; j++)
+                    reader.SkipLexem();
+
+                var triggersCount = reader.ReadInt32();
+                for (var t = 0; t < triggersCount; t++)
                 {
-                    fId.GetWord();
-                    fId.GetWord();
-                }
-
-                for (int v = 0; v < 17; v++) fId.GetWord();
-
-                var iFactions = fId.GetInt();
-                for (int j = 0; j < iFactions; j++) fId.GetInt();
-
-                var iTriggers = fId.GetInt();
-                for (int t = 0; t < iTriggers; t++)
-                {
-                    fId.GetWord();
-                    var iRecords = fId.GetInt();
-                    for (int r = 0; r < iRecords; r++)
+                    reader.SkipLexem(); // interval
+                    var recordsCount = reader.ReadInt32();
+                    for (var r = 0; r < recordsCount; r++)
                     {
-                        fId.GetWord();
-                        var iParams = fId.GetInt();
-                        for (int p = 0; p < iParams; p++) fId.GetWord();
+                        reader.SkipLexem(); // opcode
+                        var paramsCount = reader.ReadInt32();
+                        for (var p = 0; p < paramsCount; p++)
+                            reader.SkipLexem();
                     }
                 }
             }
-            fId.Close();
 
-            return aItems;
+            return items;
         }
 
-        public static string DecompileModifier(uint t)
+        public static void WriteModifier(Utf8FileWriter writer, uint t, IReadOnlyList<string> imods)
         {
-            if (t == 0xFFFFFFFF) return "-1";
+            if (t == 0xFFFFFFFF)
+            {
+                writer.Write("-1"u8);
+                return;
+            }
 
-            string[] strImods = { "imod_plain", "imod_cracked", "imod_rusty", "imod_bent", "imod_chipped", "imod_battered", "imod_poor", "imod_crude", "imod_old",
-                "imod_cheap", "imod_fine", "imod_well_made", "imod_sharp", "imod_balanced", "imod_tempered", "imod_deadly", "imod_exquisite", "imod_masterwork",
-                "imod_heavy", "imod_strong", "imod_powerful", "imod_tattered", "imod_ragged", "imod_rough", "imod_sturdy", "imod_thick", "imod_hardened",
-                "imod_reinforced", "imod_superb", "imod_lordly", "imod_lame", "imod_swaybacked", "imod_stubborn", "imod_timid", "imod_meek", "imod_spirited",
-                "imod_champion", "imod_fresh", "imod_day_old", "imod_two_day_old", "imod_smelling", "imod_rotten", "imod_large_bag" };
-
-            return t >= strImods.Length ? t.ToString(CultureInfo.GetCultureInfo(1033)) : strImods[t];
+            if (t < (uint)imods.Count)
+                writer.Write(imods[(int)t]);
+            else
+                writer.Write(t);
         }
 
-        public static string DecompileType(ulong t)
+        public static void WriteModifier(Utf8FileWriter writer, uint t, IReadOnlyList<byte[]> imods)
         {
-            string[] strItemTypes = { "itp_type_zero", "itp_type_horse", "itp_type_one_handed_wpn", "itp_type_two_handed_wpn", "itp_type_polearm",
-                "itp_type_arrows", "itp_type_bolts", "itp_type_shield", "itp_type_bow", "itp_type_crossbow", "itp_type_thrown", "itp_type_goods",
-                "itp_type_head_armor", "itp_type_body_armor", "itp_type_foot_armor", "itp_type_hand_armor", "itp_type_pistol", "itp_type_musket",
-                "itp_type_bullets", "itp_type_animal", "itp_type_book" };
-            return t >= (ulong)strItemTypes.Length ? t.ToString(CultureInfo.GetCultureInfo(1033)) : strItemTypes[t];
+            if (t == 0xFFFFFFFF)
+            {
+                writer.Write("-1"u8);
+                return;
+            }
+
+            if (t < (uint)imods.Count)
+                writer.Write(imods[(int)t]);
+            else
+                writer.Write(t);
         }
+
+        public static void WriteModifier(DecompilationContext ctx, Utf8FileWriter writer, uint t) =>
+            WriteModifier(writer, t, ctx.ItemModifiers);
 
         // ReSharper disable InconsistentNaming
-        private const BYTE HORSE_TYPE = 0x01;
-        private const BYTE GOODS_TYPE = 0x0B;
-        private const BYTE BOW_TYPE = 0x08;
-        private const BYTE CROSSBOW_TYPE = 0x09;
-        private const BYTE PISTOL_TYPE = 0x10;
-        private const BYTE MUSKET_TYPE = 0x11;
-        private const BYTE SHIELD_TYPE = 0x07;
-        private const BYTE HEAD_ARMOR_TYPE = 0x0C;
-        private const BYTE BODY_ARMOR_TYPE = 0x0D;
-        private const BYTE FOOT_ARMOR_TYPE = 0x0E;
-        private const BYTE HAND_ARMOR_TYPE = 0x0F;
+        private const byte HORSE_TYPE = 0x01;
+        private const byte GOODS_TYPE = 0x0B;
+        private const byte BOW_TYPE = 0x08;
+        private const byte CROSSBOW_TYPE = 0x09;
+        private const byte PISTOL_TYPE = 0x10;
+        private const byte MUSKET_TYPE = 0x11;
+        private const byte SHIELD_TYPE = 0x07;
+        private const byte HEAD_ARMOR_TYPE = 0x0C;
+        private const byte BODY_ARMOR_TYPE = 0x0D;
+        private const byte FOOT_ARMOR_TYPE = 0x0E;
+        private const byte HAND_ARMOR_TYPE = 0x0F;
         // ReSharper restore InconsistentNaming
-        
-        public static string DecompileImodBits(DWORD64 dwImodBit)
-        {
-            var sbFlag = new StringBuilder(2048);
-		    string[] strImodConstants = { "imodbits_horse_basic", "imodbits_cloth", "imodbits_armor", "imodbits_plate", "imodbits_polearm",
-			"imodbits_shield", "imodbits_sword", "imodbits_sword_high", "imodbits_axe", "imodbits_pick", "imodbits_bow", "imodbits_crossbow",
-			"imodbits_missile", "imodbits_thrown", "imodbits_thrown_minus_heavy", "imodbits_horse_good", "imodbits_good", "imodbits_bad" };
-		    DWORD64[] dwImodConstans = { 41876193280, 123731968, 704643236, 704643238, 8202, 167772194, 24596, 155668, 262164, 270356, 655370,
-			131082, 4398046511112, 4398046781448, 4398046519304, 34360000512, 251658240, 6291486 };
-            string[] strImodBits = { "imodbit_plain", "imodbit_cracked", "imodbit_rusty", "imodbit_bent", "imodbit_chipped", "imodbit_battered", "imodbit_poor", "imodbit_crude", "imodbit_old",
-			"imodbit_cheap", "imodbit_fine", "imodbit_well_made", "imodbit_sharp", "imodbit_balanced", "imodbit_tempered", "imodbit_deadly", "imodbit_exquisite", "imodbit_masterwork",
-			"imodbit_heavy", "imodbit_strong", "imodbit_powerful", "imodbit_tattered", "imodbit_ragged", "imodbit_rough", "imodbit_sturdy", "imodbit_thick", "imodbit_hardened",
-			"imodbit_reinforced", "imodbit_superb", "imodbit_lordly", "imodbit_lame", "imodbit_swaybacked", "imodbit_stubborn", "imodbit_timid", "imodbit_meek", "imodbit_spirited",
-			"imodbit_champion", "imodbit_fresh", "imodbit_day_old", "imodbit_two_day_old", "imodbit_smelling", "imodbit_rotten", "imodbit_large_bag" };
-            DWORD64[] dwImodBits = { 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576,
-			2097152, 4194304, 8388608, 16777216, 33554432, 67108864, 134217728, 268435456, 536870912, 1073741824, 2147483648, 4294967296, 8589934592,
-			17179869184, 34359738368, 68719476736, 137438953472, 274877906944, 549755813888, 1099511627776, 2199023255552, 4398046511104 };
 
-            for (int i = 0; i < dwImodConstans.Length; i++)
+        public static void WriteType(Utf8FileWriter writer, ulong t)
+        {
+            var name = t switch
             {
-                DWORD64 temp = dwImodBit & dwImodConstans[i];
-                if (temp - dwImodConstans[i] != 0) continue;
-                sbFlag.Append(strImodConstants[i]);
-                sbFlag.Append('|');
-                dwImodBit ^= dwImodConstans[i];
+                0 => "itp_type_zero"u8,
+                1 => "itp_type_horse"u8,
+                2 => "itp_type_one_handed_wpn"u8,
+                3 => "itp_type_two_handed_wpn"u8,
+                4 => "itp_type_polearm"u8,
+                5 => "itp_type_arrows"u8,
+                6 => "itp_type_bolts"u8,
+                7 => "itp_type_shield"u8,
+                8 => "itp_type_bow"u8,
+                9 => "itp_type_crossbow"u8,
+                10 => "itp_type_thrown"u8,
+                11 => "itp_type_goods"u8,
+                12 => "itp_type_head_armor"u8,
+                13 => "itp_type_body_armor"u8,
+                14 => "itp_type_foot_armor"u8,
+                15 => "itp_type_hand_armor"u8,
+                16 => "itp_type_pistol"u8,
+                17 => "itp_type_musket"u8,
+                18 => "itp_type_bullets"u8,
+                19 => "itp_type_animal"u8,
+                20 => "itp_type_book"u8,
+                _ => default
+            };
+
+            if (!name.IsEmpty)
+                writer.Write(name);
+            else
+                writer.Write(t);
+        }
+
+        private static ReadOnlySpan<byte> GetImodBitName(int bitIndex) => bitIndex switch
+        {
+            0 => "imodbit_plain"u8,
+            1 => "imodbit_cracked"u8,
+            2 => "imodbit_rusty"u8,
+            3 => "imodbit_bent"u8,
+            4 => "imodbit_chipped"u8,
+            5 => "imodbit_battered"u8,
+            6 => "imodbit_poor"u8,
+            7 => "imodbit_crude"u8,
+            8 => "imodbit_old"u8,
+            9 => "imodbit_cheap"u8,
+            10 => "imodbit_fine"u8,
+            11 => "imodbit_well_made"u8,
+            12 => "imodbit_sharp"u8,
+            13 => "imodbit_balanced"u8,
+            14 => "imodbit_tempered"u8,
+            15 => "imodbit_deadly"u8,
+            16 => "imodbit_exquisite"u8,
+            17 => "imodbit_masterwork"u8,
+            18 => "imodbit_heavy"u8,
+            19 => "imodbit_strong"u8,
+            20 => "imodbit_powerful"u8,
+            21 => "imodbit_tattered"u8,
+            22 => "imodbit_ragged"u8,
+            23 => "imodbit_rough"u8,
+            24 => "imodbit_sturdy"u8,
+            25 => "imodbit_thick"u8,
+            26 => "imodbit_hardened"u8,
+            27 => "imodbit_reinforced"u8,
+            28 => "imodbit_superb"u8,
+            29 => "imodbit_lordly"u8,
+            30 => "imodbit_lame"u8,
+            31 => "imodbit_swaybacked"u8,
+            32 => "imodbit_stubborn"u8,
+            33 => "imodbit_timid"u8,
+            34 => "imodbit_meek"u8,
+            35 => "imodbit_spirited"u8,
+            36 => "imodbit_champion"u8,
+            37 => "imodbit_fresh"u8,
+            38 => "imodbit_day_old"u8,
+            39 => "imodbit_two_day_old"u8,
+            40 => "imodbit_smelling"u8,
+            41 => "imodbit_rotten"u8,
+            42 => "imodbit_large_bag"u8,
+            _ => default
+        };
+
+        public static void WriteImodBits(Utf8FileWriter writer, ulong imodBit)
+        {
+            ReadOnlySpan<ulong> imodConstants =
+            [
+                41876193280UL, 123731968UL, 704643236UL, 704643238UL, 8202UL,
+                167772194UL, 24596UL, 155668UL, 262164UL, 270356UL, 655370UL,
+                131082UL, 4398046511112UL, 4398046781448UL, 4398046519304UL,
+                34360000512UL, 251658240UL, 6291486UL
+            ];
+
+            var hasAny = false;
+
+            for (var i = 0; i < imodConstants.Length; i++)
+            {
+                var mask = imodConstants[i];
+                if ((imodBit & mask) != mask)
+                    continue;
+
+                writer.Write(i switch
+                {
+                    0 => "imodbits_horse_basic"u8,
+                    1 => "imodbits_cloth"u8,
+                    2 => "imodbits_armor"u8,
+                    3 => "imodbits_plate"u8,
+                    4 => "imodbits_polearm"u8,
+                    5 => "imodbits_shield"u8,
+                    6 => "imodbits_sword"u8,
+                    7 => "imodbits_sword_high"u8,
+                    8 => "imodbits_axe"u8,
+                    9 => "imodbits_pick"u8,
+                    10 => "imodbits_bow"u8,
+                    11 => "imodbits_crossbow"u8,
+                    12 => "imodbits_missile"u8,
+                    13 => "imodbits_thrown"u8,
+                    14 => "imodbits_thrown_minus_heavy"u8,
+                    15 => "imodbits_horse_good"u8,
+                    16 => "imodbits_good"u8,
+                    _ => "imodbits_bad"u8
+                });
+
+                imodBit ^= mask;
+                hasAny = true;
                 break;
             }
 
-            if (dwImodBit != 0)
-                for (int i = 0; i < dwImodBits.Length; i++)
-                {
-                    if ((dwImodBit & dwImodBits[i]) == 0) continue;
-                    sbFlag.Append(strImodBits[i]);
-                    sbFlag.Append('|');
-                }
+            var remaining = imodBit & 0x000007FFFFFFFFFFUL; // 43 bits (0..42)
+            while (remaining != 0)
+            {
+                var bit = System.Numerics.BitOperations.TrailingZeroCount(remaining);
+                remaining &= remaining - 1;
 
-            if (sbFlag.Length == 0)
-                sbFlag.Append("imodbits_none");
-            else
-                sbFlag.Length--;
-            
-            return sbFlag.ToString();
+                var bitName = GetImodBitName(bit);
+                if (bitName.IsEmpty)
+                    continue;
+
+                if (hasAny)
+                    writer.Write((byte)'|');
+                writer.Write(bitName);
+                hasAny = true;
+            }
+
+            if (!hasAny)
+                writer.Write("imodbits_none"u8);
         }
 
-        public static string DecompileMeshesImodBits(DWORD64 dwMeshBits)
+        public static void WriteMeshesImodBits(Utf8FileWriter writer, ulong meshBits)
         {
-            var sbFlag = new StringBuilder(2048);
-            DWORD64 dwMeshExtraBits = (dwMeshBits & 0xFF00000000000000) >> 56;
-            switch (dwMeshExtraBits)
+            var hasAny = false;
+            var meshExtraBits = (meshBits & 0xFF00000000000000UL) >> 56;
+
+            switch (meshExtraBits)
             {
                 case 0x10:
-                    sbFlag.Append("ixmesh_inventory|");
+                    writer.Write("ixmesh_inventory"u8);
+                    hasAny = true;
                     break;
                 case 0x20:
-                    sbFlag.Append("ixmesh_flying_ammo|");
+                    writer.Write("ixmesh_flying_ammo"u8);
+                    hasAny = true;
                     break;
                 case 0x30:
-                    sbFlag.Append("ixmesh_carry|");
-                    break;
-            }
-            DWORD64 dwMeshImodBits = dwMeshBits & 0x00FFFFFFFFFFFFFF;
-            string[] strImodBits = { "imodbit_plain", "imodbit_cracked", "imodbit_rusty", "imodbit_bent", "imodbit_chipped", "imodbit_battered", "imodbit_poor", "imodbit_crude", "imodbit_old",
-			"imodbit_cheap", "imodbit_fine", "imodbit_well_made", "imodbit_sharp", "imodbit_balanced", "imodbit_tempered", "imodbit_deadly", "imodbit_exquisite", "imodbit_masterwork",
-			"imodbit_heavy", "imodbit_strong", "imodbit_powerful", "imodbit_tattered", "imodbit_ragged", "imodbit_rough", "imodbit_sturdy", "imodbit_thick", "imodbit_hardened",
-			"imodbit_reinforced", "imodbit_superb", "imodbit_lordly", "imodbit_lame", "imodbit_swaybacked", "imodbit_stubborn", "imodbit_timid", "imodbit_meek", "imodbit_spirited",
-			"imodbit_champion", "imodbit_fresh", "imodbit_day_old", "imodbit_two_day_old", "imodbit_smelling", "imodbit_rotten", "imodbit_large_bag" };
-            DWORD64[] dwImodBits = { 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576,
-			2097152, 4194304, 8388608, 16777216, 33554432, 67108864, 134217728, 268435456, 536870912, 1073741824, 2147483648, 4294967296, 8589934592,
-			17179869184, 34359738368, 68719476736, 137438953472, 274877906944, 549755813888, 1099511627776, 2199023255552, 4398046511104 };
-
-            for (int i = 0; i < dwImodBits.Length; i++)
-            {
-                if ((dwMeshImodBits & dwImodBits[i]) == 0) continue;
-                sbFlag.Append(strImodBits[i]);
-                sbFlag.Append('|');
-            }
-
-            if (sbFlag.Length == 0)
-                sbFlag.Append('0');
-            else
-                sbFlag.Length--;
-
-            return sbFlag.ToString();
-        }
-
-        public static string DecompileFlags(DWORD64 dwFlag)
-        {
-            return DecompileFlags(dwFlag, out var _);
-        }
-
-        public static string DecompileFlags(DWORD64 dwFlag, out BYTE bType)
-        {
-            //DWORD64 dwType = dwFlag & 0xFF;
-            var sbFlag = new StringBuilder(256);
-            bType = (BYTE)dwFlag;
-            
-            string[] strItemTypes = { "itp_type_zero", "itp_type_horse", "itp_type_one_handed_wpn", "itp_type_two_handed_wpn", "itp_type_polearm", 
-            "itp_type_arrows", "itp_type_bolts", "itp_type_shield", "itp_type_bow", "itp_type_crossbow", "itp_type_thrown", "itp_type_goods", 
-            "itp_type_head_armor", "itp_type_body_armor", "itp_type_foot_armor", "itp_type_hand_armor", "itp_type_pistol", "itp_type_musket", 
-            "itp_type_bullets", "itp_type_animal", "itp_type_book" };
-            
-            string[] strItemTypeFlags = { "itp_unique", "itp_always_loot"," itp_no_parry", "itp_default_ammo", "itp_merchandise", "itp_wooden_attack",
-            "itp_wooden_parry", "itp_food", "itp_cant_reload_on_horseback", "itp_two_handed", "itp_primary", "itp_secondary", "itp_covers_legs",
-            "itp_doesnt_cover_hair", "itp_consumable", "itp_bonus_against_shield", "itp_penalty_with_shield", "itp_cant_use_on_horseback",
-            "itp_next_item_as_melee", "itp_offset_lance", "itp_covers_head", "itp_crush_through", "itp_remove_item_on_use", "itp_unbalanced",
-            "itp_covers_beard", "itp_no_pick_up_from_ground", "itp_can_knock_down", "itp_extra_penetration", "itp_has_bayonet", "itp_cant_reload_while_moving",
-            "itp_ignore_gravity", "itp_ignore_friction", "itp_is_pike", "itp_offset_musket", "itp_no_blur", "itp_cant_reload_while_moving_mounted",
-            "itp_has_upper_stab", "itp_offset_mortschlag", "itp_offset_flip" };
-            DWORD64[] dwItemFlags = { 0x0000000000001000, 0x0000000000002000, 0x0000000000004000, 0x0000000000008000, 0x0000000000010000, 0x0000000000020000,
-            0x0000000000040000, 0x0000000000080000, 0x0000000000100000, 0x0000000000200000, 0x0000000000400000, 0x0000000000800000, 0x0000000001000000,
-            0x0000000001000000, 0x0000000002000000, 0x0000000004000000, 0x0000000008000000, 0x0000000010000000, 0x0000000020000000, 0x0000000040000000,
-            0x0000000080000000, 0x0000000100000000, 0x0000000400000000, 0x0000000800000000, 0x0000001000000000, 0x0000002000000000, 0x0000004000000000,
-            0x0000100000000000, 0x0000200000000000, 0x0000400000000000, 0x0000800000000000, 0x0001000000000000, 0x0002000000000000, 0x0004000000000000,
-            0x0008000000000000, 0x0010000000000000, 0x0020000000000000, 0x1000000000000000, 0x4000000000000000 };
-
-            DWORD64 dwCustomKillInfo = (dwFlag & 0x0700000000000000U) >> 56;
-            if (dwCustomKillInfo != 0) sbFlag.Append("custom_kill_info(" + dwCustomKillInfo + ")|");                                 
-
-            //uint dwItemType = uItemFlags & 0xFF;
-            if (bType > 0 && bType < 0x15)
-            {
-                sbFlag.Append(strItemTypes[bType]);
-                sbFlag.Append('|');
-            }
-            
-            var wAttach = (WORD)(dwFlag & 0xF00);
-
-            switch (wAttach)
-            {
-                case 0x0100:
-                    sbFlag.Append("itp_force_attach_left_hand|");
-                    break;
-                case 0x0200:
-                    sbFlag.Append("itp_force_attach_right_hand|");
-                    break;
-                case 0x0300:
-                    sbFlag.Append("itp_force_attach_left_forearm|");
-                    break;
-                case 0x0F00:
-                    sbFlag.Append("itp_attach_armature|");
+                    writer.Write("ixmesh_carry"u8);
+                    hasAny = true;
                     break;
             }
 
-            for (int i = 0; i < dwItemFlags.Length; i++)
+            var remaining = meshBits & 0x000007FFFFFFFFFFUL; // 43 bits (0..42)
+            while (remaining != 0)
             {
-                if ((dwFlag & dwItemFlags[i]) == 0) continue;
-                sbFlag.Append(strItemTypeFlags[i]);
-                sbFlag.Append('|');
+                var bit = System.Numerics.BitOperations.TrailingZeroCount(remaining);
+                remaining &= remaining - 1;
+
+                var bitName = GetImodBitName(bit);
+                if (bitName.IsEmpty)
+                    continue;
+
+                if (hasAny)
+                    writer.Write((byte)'|');
+                writer.Write(bitName);
+                hasAny = true;
             }
 
-            if (sbFlag.Length == 0)
-                sbFlag.Append('0');
-            else
-                sbFlag.Length--;
-
-            var strFlag = sbFlag.ToString();
-            switch (bType)
-            {
-                case HEAD_ARMOR_TYPE: strFlag = strFlag.Replace("itp_next_item_as_melee", "itp_civilian").Replace("itp_offset_lance", "itp_fit_to_head").Replace("itp_couchable", "itp_covers_head").Replace("itp_can_penetrate_shield", "itp_doesnt_cover_hair"); break; //head armor
-                case BODY_ARMOR_TYPE: strFlag = strFlag.Replace("itp_next_item_as_melee", "itp_civilian").Replace("itp_can_penetrate_shield", "itp_covers_legs").Replace("itp_offset_lance", "itp_show_body").Replace("itp_offset_mortschlag", "itp_covers_hands"); break; //body armor
-                case FOOT_ARMOR_TYPE: strFlag = strFlag.Replace("itp_next_item_as_melee", "itp_civilian"); break; //legs armor
-                case HAND_ARMOR_TYPE: strFlag = strFlag.Replace("itp_next_item_as_melee", "itp_civilian").Replace("itp_offset_lance", "itp_show_left_hand").Replace("itp_couchable", "itp_show_right_hand"); break; //hand armor
-            }
-            
-            return strFlag;
+            if (!hasAny)
+                writer.Write((byte)'0');
         }
         
-        public static string DecompileCapabilities(DWORD64 dwCapacity)
+        public static void WriteFlags(Utf8FileWriter writer, ulong flag, out byte itemType)
         {
-            var sbCapacity = new StringBuilder(2048);
+            var hasAny = false;
+            itemType = (byte)flag;
 
-            /*string[] strItemCapsFlags = { "itcf_thrust_onehanded", "itcf_overswing_onehanded", "itcf_slashright_onehanded", "itcf_slashleft_onehanded", 
-            "itcf_thrust_twohanded", "itcf_overswing_twohanded", "itcf_slashright_twohanded", "itcf_slashleft_twohanded", "itcf_thrust_polearm", 
-            "itcf_overswing_polearm", "itcf_slashright_polearm", "itcf_slashleft_polearm", "itcf_shoot_bow", "itcf_shoot_javelin", "itcf_shoot_crossbow", 
-            "itcf_throw_stone", "itcf_throw_knife", "itcf_throw_axe", "itcf_throw_javelin", "itcf_shoot_pistol", "itcf_shoot_musket", "itcf_horseback_thrust_onehanded", 
-            "itcf_horseback_overswing_right_onehanded", "itcf_horseback_overswing_left_onehanded", "itcf_horseback_slashright_onehanded", "itcf_horseback_slashleft_onehanded", 
-            "itcf_thrust_onehanded_lance", "itcf_thrust_onehanded_lance_horseback", "itcf_carry_sword_left_hip", "itcf_carry_axe_left_hip", "itcf_carry_dagger_front_left",
-            "itcf_carry_dagger_front_right", "itcf_carry_quiver_front_right", "itcf_carry_quiver_back_right", "itcf_carry_quiver_right_vertical", "itcf_carry_quiver_back", 
-            "itcf_carry_revolver_right", "itcf_carry_pistol_front_left", "itcf_carry_bowcase_left", "itcf_carry_mace_left_hip", "itcf_carry_axe_back", 
-            "itcf_carry_sword_back", "itcf_carry_kite_shield", "itcf_carry_round_shield", "itcf_carry_buckler_left", "itcf_carry_crossbow_back", 
-            "itcf_carry_bow_back", "itcf_carry_spear", "itcf_carry_board_shield", "itcf_carry_katana", "itcf_carry_wakizashi", "itcf_show_holster_when_drawn", 
-            "itcf_reload_pistol", "itcf_reload_musket", "itcf_parry_forward_onehanded", "itcf_parry_up_onehanded", "itcf_parry_right_onehanded", 
-            "itcf_parry_left_onehanded", "itcf_parry_forward_twohanded", "itcf_parry_up_twohanded", "itcf_parry_right_twohanded", "itcf_parry_left_twohanded", 
-            "itcf_parry_forward_polearm", "itcf_parry_up_polearm", "itcf_parry_right_polearm", "itcf_parry_left_polearm", "itcf_horseback_slash_polearm", 
-            "itcf_overswing_spear", "itcf_overswing_musket", "itcf_thrust_musket", "itcf_force_64_bits" };
-            DWORD64[] dwItemCapsFlags = { 0x0000000000000001, 0x0000000000000002, 0x0000000000000004, 0x0000000000000008, 0x0000000000000010, 
-            0x0000000000000020, 0x0000000000000040, 0x0000000000000080, 0x0000000000000100, 0x0000000000000200, 0x0000000000000400, 0x0000000000000800, 
-            0x0000000000001000, 0x0000000000002000, 0x0000000000004000, 0x0000000000010000, 0x0000000000020000, 0x0000000000030000, 0x0000000000040000, 
-            0x0000000000070000, 0x0000000000080000, 0x0000000000100000, 0x0000000000200000, 0x0000000000400000, 0x0000000000800000, 0x0000000001000000, 
-            0x0000000004000000, 0x0000000008000000, 0x0000000010000000, 0x0000000020000000, 0x0000000030000000, 0x0000000040000000, 0x0000000050000000, 
-            0x0000000060000000, 0x0000000070000000, 0x0000000080000000, 0x0000000090000000, 0x00000000a0000000, 0x00000000b0000000, 0x00000000c0000000, 
-            0x0000000100000000, 0x0000000110000000, 0x0000000120000000, 0x0000000130000000, 0x0000000140000000, 0x0000000150000000, 0x0000000160000000, 
-            0x0000000170000000, 0x0000000180000000, 0x0000000210000000, 0x0000000220000000, 0x0000000800000000, 0x0000007000000000, 0x0000008000000000, 
-            0x0000010000000000, 0x0000020000000000, 0x0000040000000000, 0x0000080000000000, 0x0000100000000000, 0x0000200000000000, 0x0000400000000000, 
-            0x0000800000000000, 0x0001000000000000, 0x0002000000000000, 0x0004000000000000, 0x0008000000000000, 0x0010000000000000, 0x0020000000000000, 
-            0x0040000000000000, 0x0080000000000000, 0x8000000000000000 };
-
-            for (int i = dwItemCapsFlags.Length - 1; i >= 0; i--)
+            var customKillInfo = (flag & 0x0700000000000000UL) >> 56;
+            if (customKillInfo != 0)
             {
-                if (dwCapacity >= dwItemCapsFlags[i])
+                writer.Write("custom_kill_info("u8);
+                writer.Write(customKillInfo);
+                writer.Write((byte)')');
+                hasAny = true;
+            }
+
+            if (itemType is > 0 and < 0x15)
+            {
+                if (hasAny) writer.Write((byte)'|');
+                WriteType(writer, itemType);
+                hasAny = true;
+            }
+
+            var attach = (uint)(flag & 0xF00);
+            var attachName = attach switch
+            {
+                0x0100 => "itp_force_attach_left_hand"u8,
+                0x0200 => "itp_force_attach_right_hand"u8,
+                0x0300 => "itp_force_attach_left_forearm"u8,
+                0x0F00 => "itp_attach_armature"u8,
+                _ => default
+            };
+
+            if (!attachName.IsEmpty)
+            {
+                if (hasAny) writer.Write((byte)'|');
+                writer.Write(attachName);
+                hasAny = true;
+            }
+
+            var isArmor = itemType is HEAD_ARMOR_TYPE or BODY_ARMOR_TYPE or FOOT_ARMOR_TYPE or HAND_ARMOR_TYPE;
+
+            ReadOnlySpan<ulong> itemFlagMasks =
+            [
+                0x0000000000001000UL, 0x0000000000002000UL, 0x0000000000004000UL, 0x0000000000008000UL,
+                0x0000000000010000UL, 0x0000000000020000UL, 0x0000000000040000UL, 0x0000000000080000UL,
+                0x0000000000100000UL, 0x0000000000200000UL, 0x0000000000400000UL, 0x0000000000800000UL,
+                0x0000000001000000UL, 0x0000000001000000UL, 0x0000000002000000UL, 0x0000000004000000UL,
+                0x0000000008000000UL, 0x0000000010000000UL, 0x0000000020000000UL, 0x0000000040000000UL,
+                0x0000000080000000UL, 0x0000000100000000UL, 0x0000000400000000UL, 0x0000000800000000UL,
+                0x0000001000000000UL, 0x0000002000000000UL, 0x0000004000000000UL, 0x0000100000000000UL,
+                0x0000200000000000UL, 0x0000400000000000UL, 0x0000800000000000UL, 0x0001000000000000UL,
+                0x0002000000000000UL, 0x0004000000000000UL, 0x0008000000000000UL, 0x0010000000000000UL,
+                0x0020000000000000UL, 0x1000000000000000UL, 0x4000000000000000UL
+            ];
+
+            for (var i = 0; i < itemFlagMasks.Length; i++)
+            {
+                if ((flag & itemFlagMasks[i]) == 0)
+                    continue;
+
+                if (hasAny) writer.Write((byte)'|');
+                hasAny = true;
+
+                switch (i)
                 {
-                    strCapacity = strCapacity + strItemCapsFlags[i] + "|";
-                    dwCapacity -= dwItemCapsFlags[i];
+                    case 0: writer.Write("itp_unique"u8); break;
+                    case 1: writer.Write("itp_always_loot"u8); break;
+                    case 2: writer.Write("itp_no_parry"u8); break;
+                    case 3: writer.Write("itp_default_ammo"u8); break;
+                    case 4: writer.Write("itp_merchandise"u8); break;
+                    case 5: writer.Write("itp_wooden_attack"u8); break;
+                    case 6: writer.Write("itp_wooden_parry"u8); break;
+                    case 7: writer.Write("itp_food"u8); break;
+                    case 8: writer.Write("itp_cant_reload_on_horseback"u8); break;
+                    case 9: writer.Write("itp_two_handed"u8); break;
+                    case 10: writer.Write("itp_primary"u8); break;
+                    case 11: writer.Write("itp_secondary"u8); break;
+                    case 12: writer.Write("itp_covers_legs"u8); break;
+                    case 13: writer.Write("itp_doesnt_cover_hair"u8); break;
+                    case 14: writer.Write("itp_consumable"u8); break;
+                    case 15: writer.Write("itp_bonus_against_shield"u8); break;
+                    case 16: writer.Write("itp_penalty_with_shield"u8); break;
+                    case 17: writer.Write("itp_cant_use_on_horseback"u8); break;
+                    case 18:
+                        writer.Write(isArmor ? "itp_civilian"u8 : "itp_next_item_as_melee"u8);
+                        break;
+                    case 19:
+                        writer.Write(itemType switch
+                        {
+                            HEAD_ARMOR_TYPE => "itp_fit_to_head"u8,
+                            BODY_ARMOR_TYPE => "itp_show_body"u8,
+                            HAND_ARMOR_TYPE => "itp_show_left_hand"u8,
+                            _ => "itp_offset_lance"u8
+                        });
+                        break;
+                    case 20: writer.Write("itp_covers_head"u8); break;
+                    case 21: writer.Write("itp_crush_through"u8); break;
+                    case 22: writer.Write("itp_remove_item_on_use"u8); break;
+                    case 23: writer.Write("itp_unbalanced"u8); break;
+                    case 24: writer.Write("itp_covers_beard"u8); break;
+                    case 25: writer.Write("itp_no_pick_up_from_ground"u8); break;
+                    case 26: writer.Write("itp_can_knock_down"u8); break;
+                    case 27: writer.Write("itp_extra_penetration"u8); break;
+                    case 28: writer.Write("itp_has_bayonet"u8); break;
+                    case 29: writer.Write("itp_cant_reload_while_moving"u8); break;
+                    case 30: writer.Write("itp_ignore_gravity"u8); break;
+                    case 31: writer.Write("itp_ignore_friction"u8); break;
+                    case 32: writer.Write("itp_is_pike"u8); break;
+                    case 33: writer.Write("itp_offset_musket"u8); break;
+                    case 34: writer.Write("itp_no_blur"u8); break;
+                    case 35: writer.Write("itp_cant_reload_while_moving_mounted"u8); break;
+                    case 36: writer.Write("itp_has_upper_stab"u8); break;
+                    case 37:
+                        writer.Write(itemType == BODY_ARMOR_TYPE ? "itp_covers_hands"u8 : "itp_offset_mortschlag"u8);
+                        break;
+                    case 38: writer.Write("itp_offset_flip"u8); break;
                 }
-            }*/
-
-            string[] strCapsShoot = { "itcf_shoot_bow", "itcf_shoot_javelin", "itcf_shoot_crossbow", "itcf_throw_stone", "itcf_throw_knife", "itcf_throw_axe", 
-            "itcf_throw_javelin", "itcf_shoot_pistol", "itcf_shoot_musket" };
-            DWORD64[] dwCapsShoot = { 0x0000000000001000, 0x0000000000002000, 0x0000000000004000, 0x0000000000010000, 0x0000000000020000, 0x0000000000030000, 
-            0x0000000000040000, 0x0000000000070000, 0x0000000000080000 };
-            const DWORD64 dwCapsShootMask = 0x00000000000ff000;
-            DWORD64 dwShoot = dwCapacity & dwCapsShootMask;
-            for (int i = 0; i < dwCapsShoot.Length; i++)
-            {
-                if (dwShoot != dwCapsShoot[i]) continue;
-                sbCapacity.Append(strCapsShoot[i]);
-                sbCapacity.Append('|');
-                break;
             }
 
-            string[] strCapsCarry = { "itcf_carry_sword_left_hip", "itcf_carry_axe_left_hip", "itcf_carry_dagger_front_left", "itcf_carry_dagger_front_right",
-            "itcf_carry_quiver_front_right", "itcf_carry_quiver_back_right", "itcf_carry_quiver_right_vertical", "itcf_carry_quiver_back", 
-            "itcf_carry_revolver_right", "itcf_carry_pistol_front_left", "itcf_carry_bowcase_left", "itcf_carry_mace_left_hip", "itcf_carry_axe_back", 
-            "itcf_carry_sword_back", "itcf_carry_kite_shield", "itcf_carry_round_shield", "itcf_carry_buckler_left", "itcf_carry_crossbow_back", 
-            "itcf_carry_bow_back", "itcf_carry_spear", "itcf_carry_board_shield", "itcf_carry_katana", "itcf_carry_wakizashi" };
-            DWORD64[] dwCapsCarry = { 0x0000000010000000, 0x0000000020000000, 0x0000000030000000, 0x0000000040000000, 0x0000000050000000, 0x0000000060000000, 
-            0x0000000070000000, 0x0000000080000000, 0x0000000090000000, 0x00000000a0000000, 0x00000000b0000000, 0x00000000c0000000, 0x0000000100000000, 
-            0x0000000110000000, 0x0000000120000000, 0x0000000130000000, 0x0000000140000000, 0x0000000150000000, 0x0000000160000000, 0x0000000170000000, 
-            0x0000000180000000, 0x0000000210000000, 0x0000000220000000 };
-            const DWORD64 dwCapsCarryMask = 0x00000007f0000000;
-            DWORD64 dwCarry = dwCapacity & dwCapsCarryMask;
-            for (int i = 0; i < dwCapsCarry.Length; i++)
-            {
-                if (dwCarry != dwCapsCarry[i]) continue;
-                sbCapacity.Append(strCapsCarry[i]);
-                sbCapacity.Append('|');
-                break;
-            }
-
-            const DWORD64 dwCapsReloadMask = 0x000000f000000000;
-            DWORD64 dwReload = dwCapacity & dwCapsReloadMask;
-            switch (dwReload)
-            {
-                case 0x0000007000000000:
-                    sbCapacity.Append("itcf_reload_pistol|");
-                    break;
-                case 0x0000008000000000:
-                    sbCapacity.Append("itcf_reload_musket|");
-                    break;
-            }
-
-            string[] strItemCapsConstant = { "itc_longsword", "itc_scimitar", "itc_parry_onehanded", "itc_greatsword", "itc_bastardsword", "itc_nodachi", 
-            "itc_morningstar", "itc_parry_two_handed", "itc_cut_two_handed", "itc_poleaxe", "itc_staff", "itc_cutting_spear", "itc_spear", "itc_pike", 
-            "itc_guandao", "itc_parry_polearm", "itc_greatlance", "itc_dagger", "itc_cleaver", "itc_musket_melee" };
-            DWORD64[] dwItemCapsConstant = { 9223388529554358287, 9223388529554358286, 9223388529529192448, 9223635919737716976, 9223635919670608127, 
-            9223635919670608096, 9223635919670608110, 9223635919645442048, 9223372036879941856, 4222124650663680, 4222124851990272, 4222124851987200, 
-            4222124851986688, 201326848, 8725724303200000, 4222124650659840, 201326848, 9223372036879941647, 9223372036879941646, 58265320179105984 };
-            for (int i = 0; i < dwItemCapsConstant.Length; i++)
-            {
-                ulong temp = dwCapacity & dwItemCapsConstant[i];
-                if (temp - dwItemCapsConstant[i] != 0) continue;
-                sbCapacity.Append(strItemCapsConstant[i]);
-                sbCapacity.Append('|');
-                dwCapacity ^= dwItemCapsConstant[i];
-            }
-
-            string[] strItemCapsFlags = { "itcf_thrust_onehanded", "itcf_overswing_onehanded", "itcf_slashright_onehanded", "itcf_slashleft_onehanded", 
-            "itcf_thrust_twohanded", "itcf_overswing_twohanded", "itcf_slashright_twohanded", "itcf_slashleft_twohanded", "itcf_thrust_polearm", 
-            "itcf_overswing_polearm", "itcf_slashright_polearm", "itcf_slashleft_polearm", "itcf_horseback_thrust_onehanded", 
-            "itcf_horseback_overswing_right_onehanded", "itcf_horseback_overswing_left_onehanded", "itcf_horseback_slashright_onehanded", 
-            "itcf_horseback_slashleft_onehanded", "itcf_thrust_onehanded_lance", "itcf_thrust_onehanded_lance_horseback", "itcf_show_holster_when_drawn", 
-            "itcf_parry_forward_onehanded", "itcf_parry_up_onehanded", "itcf_parry_right_onehanded", "itcf_parry_left_onehanded", 
-            "itcf_parry_forward_twohanded", "itcf_parry_up_twohanded", "itcf_parry_right_twohanded", "itcf_parry_left_twohanded", 
-            "itcf_parry_forward_polearm", "itcf_parry_up_polearm", "itcf_parry_right_polearm", "itcf_parry_left_polearm", "itcf_horseback_slash_polearm", 
-            "itcf_overswing_spear", "itcf_overswing_musket", "itcf_thrust_musket", "itcf_force_64_bits" };
-            DWORD64[] dwItemCapsFlags = { 0x0000000000000001, 0x0000000000000002, 0x0000000000000004, 0x0000000000000008, 0x0000000000000010, 
-            0x0000000000000020, 0x0000000000000040, 0x0000000000000080, 0x0000000000000100, 0x0000000000000200, 0x0000000000000400, 0x0000000000000800, 
-            0x0000000000100000, 0x0000000000200000, 0x0000000000400000, 0x0000000000800000, 0x0000000001000000, 0x0000000004000000, 0x0000000008000000, 
-            0x0000000800000000, 0x0000010000000000, 0x0000020000000000, 0x0000040000000000, 0x0000080000000000, 0x0000100000000000, 0x0000200000000000,
-            0x0000400000000000, 0x0000800000000000, 0x0001000000000000, 0x0002000000000000, 0x0004000000000000, 0x0008000000000000, 0x0010000000000000,
-            0x0020000000000000, 0x0040000000000000, 0x0080000000000000, 0x8000000000000000 };
-            for (int i = 0; i < dwItemCapsFlags.Length; i++)
-            {
-                if ((dwCapacity & dwItemCapsFlags[i]) == 0) continue;
-                sbCapacity.Append(strItemCapsFlags[i]);
-                sbCapacity.Append('|');
-            }
-
-            if (sbCapacity.Length == 0)
-                sbCapacity.Append('0');
-            else
-                sbCapacity.Length--;
-
-            return sbCapacity.ToString();
+            if (!hasAny)
+                writer.Write((byte)'0');
         }
 
-        public static void Decompile()
+        public static void WriteCapabilities(Utf8FileWriter writer, ulong capacity)
         {
-            var fItems = new Text(Path.Combine(Common.InputPath, "item_kinds1.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_items.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Items);
-            fItems.GetString();
-            int iItems = fItems.GetInt();
-            for (int i = 0; i < iItems; i++)
+            var hasAny = false;
+
+            const ulong dwCapsShootMask = 0x00000000000FF000UL;
+            var shootName = (capacity & dwCapsShootMask) switch
             {
-                string strItemId = fItems.GetWord().Remove(0, 4);
-                fSource.Write("  [\"{0}\"", strItemId);
-                fItems.GetWord(); // skip second name
+                0x0000000000001000UL => "itcf_shoot_bow"u8,
+                0x0000000000002000UL => "itcf_shoot_javelin"u8,
+                0x0000000000004000UL => "itcf_shoot_crossbow"u8,
+                0x0000000000010000UL => "itcf_throw_stone"u8,
+                0x0000000000020000UL => "itcf_throw_knife"u8,
+                0x0000000000030000UL => "itcf_throw_axe"u8,
+                0x0000000000040000UL => "itcf_throw_javelin"u8,
+                0x0000000000070000UL => "itcf_shoot_pistol"u8,
+                0x0000000000080000UL => "itcf_shoot_musket"u8,
+                _ => default
+            };
 
-                string strItemName = fItems.GetWord();
-                fSource.Write(",\"{0}\", [", strItemName);
+            if (!shootName.IsEmpty)
+            {
+                writer.Write(shootName);
+                hasAny = true;
+            }
 
-                int iMeshes = fItems.GetInt();
+            const ulong dwCapsCarryMask = 0x00000007F0000000UL;
+            var carryName = (capacity & dwCapsCarryMask) switch
+            {
+                0x0000000010000000UL => "itcf_carry_sword_left_hip"u8,
+                0x0000000020000000UL => "itcf_carry_axe_left_hip"u8,
+                0x0000000030000000UL => "itcf_carry_dagger_front_left"u8,
+                0x0000000040000000UL => "itcf_carry_dagger_front_right"u8,
+                0x0000000050000000UL => "itcf_carry_quiver_front_right"u8,
+                0x0000000060000000UL => "itcf_carry_quiver_back_right"u8,
+                0x0000000070000000UL => "itcf_carry_quiver_right_vertical"u8,
+                0x0000000080000000UL => "itcf_carry_quiver_back"u8,
+                0x0000000090000000UL => "itcf_carry_revolver_right"u8,
+                0x00000000A0000000UL => "itcf_carry_pistol_front_left"u8,
+                0x00000000B0000000UL => "itcf_carry_bowcase_left"u8,
+                0x00000000C0000000UL => "itcf_carry_mace_left_hip"u8,
+                0x0000000100000000UL => "itcf_carry_axe_back"u8,
+                0x0000000110000000UL => "itcf_carry_sword_back"u8,
+                0x0000000120000000UL => "itcf_carry_kite_shield"u8,
+                0x0000000130000000UL => "itcf_carry_round_shield"u8,
+                0x0000000140000000UL => "itcf_carry_buckler_left"u8,
+                0x0000000150000000UL => "itcf_carry_crossbow_back"u8,
+                0x0000000160000000UL => "itcf_carry_bow_back"u8,
+                0x0000000170000000UL => "itcf_carry_spear"u8,
+                0x0000000180000000UL => "itcf_carry_board_shield"u8,
+                0x0000000210000000UL => "itcf_carry_katana"u8,
+                0x0000000220000000UL => "itcf_carry_wakizashi"u8,
+                _ => default
+            };
 
-                var sbMeshes = new StringBuilder(2048);
-                for (int m = 0; m < iMeshes; m++)
+            if (!carryName.IsEmpty)
+            {
+                if (hasAny) writer.Write((byte)'|');
+                writer.Write(carryName);
+                hasAny = true;
+            }
+
+            const ulong dwCapsReloadMask = 0x000000F000000000UL;
+            switch (capacity & dwCapsReloadMask)
+            {
+                case 0x0000007000000000UL:
+                    if (hasAny) writer.Write((byte)'|');
+                    writer.Write("itcf_reload_pistol"u8);
+                    hasAny = true;
+                    break;
+                case 0x0000008000000000UL:
+                    if (hasAny) writer.Write((byte)'|');
+                    writer.Write("itcf_reload_musket"u8);
+                    hasAny = true;
+                    break;
+            }
+
+            ReadOnlySpan<ulong> constantMasks =
+            [
+                9223388529554358287UL, 9223388529554358286UL, 9223388529529192448UL, 9223635919737716976UL,
+                9223635919670608127UL, 9223635919670608096UL, 9223635919670608110UL, 9223635919645442048UL,
+                9223372036879941856UL, 4222124650663680UL,    4222124851990272UL,    4222124851987200UL,
+                4222124851986688UL,    4222124650660096UL,    8725724303200000UL,    4222124650659840UL,
+                201326848UL,           9223372036879941647UL, 9223372036879941646UL, 58265320179105984UL
+            ];
+
+            for (var i = 0; i < constantMasks.Length; i++)
+            {
+                var mask = constantMasks[i];
+                if ((capacity & mask) != mask)
+                    continue;
+
+                if (hasAny) writer.Write((byte)'|');
+                hasAny = true;
+
+                switch (i)
                 {
-                    string strMeshName = fItems.GetWord();
-                    DWORD64 dwMeshBits = fItems.GetUInt64();
-                    sbMeshes.Append($"(\"{strMeshName}\", {DecompileMeshesImodBits(dwMeshBits)}),");
+                    case 0: writer.Write("itc_longsword"u8); break;
+                    case 1: writer.Write("itc_scimitar"u8); break;
+                    case 2: writer.Write("itc_parry_onehanded"u8); break;
+                    case 3: writer.Write("itc_greatsword"u8); break;
+                    case 4: writer.Write("itc_bastardsword"u8); break;
+                    case 5: writer.Write("itc_nodachi"u8); break;
+                    case 6: writer.Write("itc_morningstar"u8); break;
+                    case 7: writer.Write("itc_parry_two_handed"u8); break;
+                    case 8: writer.Write("itc_cut_two_handed"u8); break;
+                    case 9: writer.Write("itc_poleaxe"u8); break;
+                    case 10: writer.Write("itc_staff"u8); break;
+                    case 11: writer.Write("itc_cutting_spear"u8); break;
+                    case 12: writer.Write("itc_spear"u8); break;
+                    case 13: writer.Write("itc_pike"u8); break;
+                    case 14: writer.Write("itc_guandao"u8); break;
+                    case 15: writer.Write("itc_parry_polearm"u8); break;
+                    case 16: writer.Write("itc_greatlance"u8); break;
+                    case 17: writer.Write("itc_dagger"u8); break;
+                    case 18: writer.Write("itc_cleaver"u8); break;
+                    case 19: writer.Write("itc_musket_melee"u8); break;
                 }
-                if(sbMeshes.Length > 0) sbMeshes.Length--;
+                capacity ^= mask;
+            }
 
-                fSource.Write("{0}]", sbMeshes);
+            ReadOnlySpan<ulong> flagMasks =
+            [
+                0x0000000000000001UL, 0x0000000000000002UL, 0x0000000000000004UL, 0x0000000000000008UL,
+                0x0000000000000010UL, 0x0000000000000020UL, 0x0000000000000040UL, 0x0000000000000080UL,
+                0x0000000000000100UL, 0x0000000000000200UL, 0x0000000000000400UL, 0x0000000000000800UL,
+                0x0000000000100000UL, 0x0000000000200000UL, 0x0000000000400000UL, 0x0000000000800000UL,
+                0x0000000001000000UL, 0x0000000004000000UL, 0x0000000008000000UL, 0x0000000800000000UL,
+                0x0000010000000000UL, 0x0000020000000000UL, 0x0000040000000000UL, 0x0000080000000000UL,
+                0x0000100000000000UL, 0x0000200000000000UL, 0x0000400000000000UL, 0x0000800000000000UL,
+                0x0001000000000000UL, 0x0002000000000000UL, 0x0004000000000000UL, 0x0008000000000000UL,
+                0x0010000000000000UL, 0x0020000000000000UL, 0x0040000000000000UL, 0x0080000000000000UL,
+                0x8000000000000000UL
+            ];
 
-                DWORD64 dwItemFlags = fItems.GetUInt64();
-                ulong lItemCaps = fItems.GetUInt64();
+            for (var i = 0; i < flagMasks.Length; i++)
+            {
+                if ((capacity & flagMasks[i]) == 0)
+                    continue;
 
-                fSource.Write(", {0}, {1},", DecompileFlags(dwItemFlags, out byte bType), DecompileCapabilities(lItemCaps));
-                int iCost = fItems.GetInt();
+                if (hasAny) writer.Write((byte)'|');
+                hasAny = true;
 
-                //items.GetWord();
-                DWORD64 dwImodBits = fItems.GetUInt64();
-
-                var sbItemStats = new StringBuilder("weight(" + fItems.GetDouble().ToString(CultureInfo.GetCultureInfo("en-US")) + ")", 1024);
-                string[] strStats = { "abundance", "head_armor", "body_armor", "leg_armor", "difficulty", "hit_points",
-			    "spd_rtng", "shoot_speed", "weapon_length", "max_ammo", "thrust_damage", "swing_damage" };
-                for (int v = 0; v < 12; v++)
+                switch (i)
                 {
-                    int iValue = fItems.GetInt();
+                    case 0: writer.Write("itcf_thrust_onehanded"u8); break;
+                    case 1: writer.Write("itcf_overswing_onehanded"u8); break;
+                    case 2: writer.Write("itcf_slashright_onehanded"u8); break;
+                    case 3: writer.Write("itcf_slashleft_onehanded"u8); break;
+                    case 4: writer.Write("itcf_thrust_twohanded"u8); break;
+                    case 5: writer.Write("itcf_overswing_twohanded"u8); break;
+                    case 6: writer.Write("itcf_slashright_twohanded"u8); break;
+                    case 7: writer.Write("itcf_slashleft_twohanded"u8); break;
+                    case 8: writer.Write("itcf_thrust_polearm"u8); break;
+                    case 9: writer.Write("itcf_overswing_polearm"u8); break;
+                    case 10: writer.Write("itcf_slashright_polearm"u8); break;
+                    case 11: writer.Write("itcf_slashleft_polearm"u8); break;
+                    case 12: writer.Write("itcf_horseback_thrust_onehanded"u8); break;
+                    case 13: writer.Write("itcf_horseback_overswing_right_onehanded"u8); break;
+                    case 14: writer.Write("itcf_horseback_overswing_left_onehanded"u8); break;
+                    case 15: writer.Write("itcf_horseback_slashright_onehanded"u8); break;
+                    case 16: writer.Write("itcf_horseback_slashleft_onehanded"u8); break;
+                    case 17: writer.Write("itcf_thrust_onehanded_lance"u8); break;
+                    case 18: writer.Write("itcf_thrust_onehanded_lance_horseback"u8); break;
+                    case 19: writer.Write("itcf_show_holster_when_drawn"u8); break;
+                    case 20: writer.Write("itcf_parry_forward_onehanded"u8); break;
+                    case 21: writer.Write("itcf_parry_up_onehanded"u8); break;
+                    case 22: writer.Write("itcf_parry_right_onehanded"u8); break;
+                    case 23: writer.Write("itcf_parry_left_onehanded"u8); break;
+                    case 24: writer.Write("itcf_parry_forward_twohanded"u8); break;
+                    case 25: writer.Write("itcf_parry_up_twohanded"u8); break;
+                    case 26: writer.Write("itcf_parry_right_twohanded"u8); break;
+                    case 27: writer.Write("itcf_parry_left_twohanded"u8); break;
+                    case 28: writer.Write("itcf_parry_forward_polearm"u8); break;
+                    case 29: writer.Write("itcf_parry_up_polearm"u8); break;
+                    case 30: writer.Write("itcf_parry_right_polearm"u8); break;
+                    case 31: writer.Write("itcf_parry_left_polearm"u8); break;
+                    case 32: writer.Write("itcf_horseback_slash_polearm"u8); break;
+                    case 33: writer.Write("itcf_overswing_spear"u8); break;
+                    case 34: writer.Write("itcf_overswing_musket"u8); break;
+                    case 35: writer.Write("itcf_thrust_musket"u8); break;
+                    case 36: writer.Write("itcf_force_64_bits"u8); break;
+                }
+            }
 
-                    string strState = strStats[v];
+            const ulong knownCapsMask =
+                dwCapsShootMask | dwCapsCarryMask | dwCapsReloadMask |
+                0x80FFFFFF0F100FFFUL;
 
-                    if (bType == HORSE_TYPE && strState == "shoot_speed")
-                        strState = "horse_speed";
-                    else if (bType == HORSE_TYPE && strState == "spd_rtng")
-                        strState = "horse_maneuver";
-                    else if (bType == GOODS_TYPE && strState == "head_armor")
-                        strState = "food_quality";
-                    else if ((bType == BOW_TYPE || bType == CROSSBOW_TYPE || bType == MUSKET_TYPE || bType == PISTOL_TYPE) && strState == "leg_armor")
-                        strState = "accuracy";
-                    else if (bType == SHIELD_TYPE && strState == "weapon_length")
-                        strState = "shield_width";
-                    else if (bType == SHIELD_TYPE && strState == "shoot_speed")
-                        strState = "shield_height";
+            var unknownCaps = capacity & ~knownCapsMask;
+            if (unknownCaps != 0)
+            {
+                if (hasAny) writer.Write((byte)'|');
+                writer.WriteFormatted($"0x{unknownCaps:X16}");
+                hasAny = true;
+            }
 
-                    if (iValue != 0)
+            if (!hasAny)
+                writer.Write((byte)'0');
+        }
+
+
+        public static void Decompile(DecompilationContext ctx)
+        {
+            var inputPath = ctx.ResolveFullFilePath("item_kinds1.txt");
+            var outputPath = Path.Combine(ctx.OutputDirectory, "module_items.py");
+
+            using var reader = new TokenizingFileReader(inputPath);
+            using var writer = new Utf8FileWriter(outputPath);
+
+            writer.WriteLine(Header.Standard);
+            writer.WriteLine(Header.Items);
+
+            reader.SkipLine(); // "itemsfile version 3"
+            var count = reader.ReadInt32();
+            var factionsTable = ctx.Factions;
+            Span<int> factionBuffer = stackalloc int[64];
+
+            for (var i = 0; i < count; i++)
+            {
+                if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                    break;
+
+                var idSpan = rawId.Length > 4 ? rawId[4..] : rawId; // срезаем "itm_"
+                reader.SkipLexem(); // skip second name (singular)
+                reader.ReadLexem(out ReadOnlySpan<byte> itemName);
+
+                writer.Write("  [\""u8);
+                writer.Write(idSpan);
+                writer.Write("\", \""u8);
+                writer.WriteReplacedEscaped(itemName, (byte)'_', (byte)' ');
+                writer.Write("\", ["u8);
+
+                var meshesCount = reader.ReadInt32();
+                for (var m = 0; m < meshesCount; m++)
+                {
+                    reader.ReadLexem(out ReadOnlySpan<byte> meshName);
+                    var meshBits = reader.ReadUInt64();
+
+                    writer.Write("(\""u8);
+                    writer.Write(meshName);
+                    writer.Write("\", "u8);
+                    WriteMeshesImodBits(writer, meshBits);
+                    writer.Write((byte)')');
+
+                    if (m != meshesCount - 1)
+                        writer.Write((byte)',');
+                }
+
+                writer.Write("], "u8);
+
+                //var itemFlags = reader.ReadUInt64();
+                //var itemCaps = reader.ReadUInt64();
+                var (itemFlags, itemCaps) = reader.ReadUInt64Pair();
+
+                WriteFlags(writer, itemFlags, out var itemType);
+                writer.Write(", "u8);
+                WriteCapabilities(writer, itemCaps);
+                writer.Write((byte)',');
+
+                var cost = reader.ReadInt32();
+                var imodBits = reader.ReadUInt64();
+                var weight = reader.ReadDouble();
+
+                writer.Write(cost);
+                writer.Write(", weight("u8);
+                writer.Write(weight);
+                writer.Write((byte)')');
+
+                // 12 numeric item stats: 
+                // 0:abundance, 1:head_armor, 2:body_armor, 3:leg_armor, 4:difficulty, 5:hit_points, 
+                // 6:spd_rtng, 7:shoot_speed, 8:weapon_length, 9:max_ammo, 10:thrust_damage, 11:swing_damage
+                for (var v = 0; v < 12; v++)
+                {
+                    var val = reader.ReadInt32();
+                    if (val == 0)
+                        continue;
+
+                    writer.Write((byte)'|');
+
+                    if (v >= 10)
                     {
-                        if (v >= 10)
+                        var damage = val & 0xFF;
+                        var damageType = (val - damage) >> 8;
+
+                        if (itemType == HORSE_TYPE && v == 10 && damageType == 0)
                         {
-                            int iDamage = iValue & 0xFF;
-					        int iDamageType = (iValue - iDamage) >> 8;
-                            string strDamageType = "";
-                            switch (iDamageType)
-                            {
-                                case 0:
-                                    strDamageType = "cut";
-                                    break;
-                                case 1:
-                                    strDamageType = "pierce";
-                                    break;
-                                case 2:
-                                    strDamageType = "blunt";
-                                    break;
-                            }
-                            if (bType == HORSE_TYPE && strState == "thrust_damage" && iDamageType == 0)
-                                sbItemStats.Append($"|horse_charge({iDamage})");
-                            else
-                                sbItemStats.Append($"|{strState}({iDamage}, {strDamageType})");
+                            writer.Write("horse_charge("u8);
+                            writer.Write(damage);
+                            writer.Write((byte)')');
                         }
                         else
-                            sbItemStats.Append($"|{strState}({iValue})");
+                        {
+                            writer.Write(v == 10 ? "thrust_damage("u8 : "swing_damage("u8);
+                            writer.Write(damage);
+                            writer.Write(", "u8);
+                            writer.Write(damageType switch
+                            {
+                                0 => "cut"u8,
+                                1 => "pierce"u8,
+                                2 => "blunt"u8,
+                                _ => default
+                            });
+                            writer.Write((byte)')');
+                        }
+                    }
+                    else
+                    {
+                        var statName = v switch
+                        {
+                            0 => "abundance"u8,
+                            1 => itemType == GOODS_TYPE ? "food_quality"u8 : "head_armor"u8,
+                            2 => "body_armor"u8,
+                            3 => itemType is BOW_TYPE or CROSSBOW_TYPE or MUSKET_TYPE or PISTOL_TYPE ? "accuracy"u8 : "leg_armor"u8,
+                            4 => "difficulty"u8,
+                            5 => "hit_points"u8,
+                            6 => itemType == HORSE_TYPE ? "horse_maneuver"u8 : "spd_rtng"u8,
+                            7 => itemType switch
+                            {
+                                HORSE_TYPE => "horse_speed"u8,
+                                SHIELD_TYPE => "shield_height"u8,
+                                _ => "shoot_speed"u8
+                            },
+                            8 => itemType == SHIELD_TYPE ? "shield_width"u8 : "weapon_length"u8,
+                            _ => "max_ammo"u8
+                        };
+
+                        writer.Write(statName);
+                        writer.Write((byte)'(');
+                        writer.Write(val);
+                        writer.Write((byte)')');
                     }
                 }
-                fSource.Write("{0}, {1}, {2}", iCost, sbItemStats, DecompileImodBits(dwImodBits));
 
-                int iFactions = fItems.GetInt();
-                var factionsList = new int[iFactions];
-                for (int f = 0; f < iFactions; f++) factionsList[f] = fItems.GetInt();
-                string strFactionList = String.Join(",", factionsList.Select(f => f >= 0 && f < Common.Factions.Count ? "fac_" + Common.Factions[f] : Convert.ToString(f, CultureInfo.GetCultureInfo("en-US"))));
+                writer.Write(", "u8);
+                WriteImodBits(writer, imodBits);
 
-                int iTriggers = fItems.GetInt();
-                if (iTriggers != 0)
+                var factionsCount = reader.ReadInt32();
+                var itemFactions = factionsCount <= factionBuffer.Length
+                    ? factionBuffer[..factionsCount] : new int[factionsCount];
+
+                for (var f = 0; f < factionsCount; f++)
+                    itemFactions[f] = reader.ReadInt32();
+
+                var triggersCount = reader.ReadInt32();
+                if (triggersCount != 0)
                 {
-                    fSource.Write(", [\r\n    ");
-                    for (int t = 0; t < iTriggers; t++)
+                    writer.Write(", [\n    "u8);
+                    for (var t = 0; t < triggersCount; t++)
                     {
-                        double dInterval = fItems.GetDouble();
-                        fSource.WriteLine("({0}, [", Common.GetTriggerParam(dInterval));
+                        var interval = reader.ReadDouble();
+                        writer.Write((byte)'(');
+                        ctx.WriteTriggerParam(writer, interval);
+                        writer.WriteLine(", ["u8);
 
-                        int iRecords = fItems.GetInt();
-                        //memcpy(indention, "      ", 7);
-                        Common.PrintStatement(ref fItems, ref fSource, iRecords, "      ");
+                        var recordsCount = reader.ReadInt32();
+                        ctx.PrintStatement(reader, writer, recordsCount, "      "u8);
 
-                        fSource.Write("    ]),\r\n   ");
+                        writer.Write("    ]),\n   "u8);
                     }
-                    fSource.Write("]");
+                    writer.Write((byte)']');
                 }
                 else
-                    fSource.Write(", []");
+                {
+                    writer.Write(", []"u8);
+                }
 
-                if (iFactions != 0)
-                    fSource.WriteLine(", [{0}]],", strFactionList);
-                else 
-                    fSource.WriteLine("],");
+                if (factionsCount != 0)
+                {
+                    writer.Write(", ["u8);
+                    for (var f = 0; f < factionsCount; f++)
+                    {
+                        var facIdx = itemFactions[f];
+                        if ((uint)facIdx < (uint)factionsTable.Count)
+                        {
+                            writer.Write("fac_"u8);
+                            writer.Write(factionsTable[facIdx]);
+                        }
+                        else
+                        {
+                            writer.Write(facIdx);
+                        }
 
+                        if (f != factionsCount - 1)
+                            writer.Write((byte)',');
+                    }
+                    writer.WriteLine("]],"u8);
+                }
+                else
+                {
+                    writer.WriteLine("],"u8);
+                }
             }
-            fSource.Write("]");
-            fSource.Close();
-            fItems.Close();
 
-            Common.GenerateId("ID_items.py", Common.Items, "itm");
+            writer.Write((byte)']');
+
+            ctx.GenerateId("ID_items.py", ctx.Items, "itm"u8);
         }
     }
 }

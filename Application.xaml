@@ -5,10 +5,11 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/Decomp;component/Windows/Styles/VS2012WindowStyle.xaml" />
-                <ResourceDictionary Source="/Decomp;component/Windows/CustomContextSystemMenu.xaml" />
-                
-                <ResourceDictionary Source="Languages/English.xaml" />
+                <ResourceDictionary Source="/Windows/Styles/VS2012WindowStyle.xaml" />
+                <ResourceDictionary Source="/Windows/CustomContextSystemMenu.xaml" />
+                <ResourceDictionary Source="/Languages/English.xaml" />
+                <ResourceDictionary Source="/Windows/Images/DefaultIcons.xaml" />
+                <ResourceDictionary Source="/Windows/Styles/Win11StylesDictionary.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

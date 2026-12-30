@@ -1,244 +1,361 @@
-﻿using System;
-using System.Globalization;
+﻿using Decomp.Core.IO;
+using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Text;
-using DWORD = System.UInt32;
+using Decomp.Core.Operators;
 
 namespace Decomp.Core
 {
     public static class MissionTemplates
     {
-        public static string[] Initialize()
+        public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "mission_templates.txt"))) return Array.Empty<string>();
+            var inputPath = ctx.ResolveFullFilePath("mission_templates.txt");
+            if (!File.Exists(inputPath))
+                return [];
 
-            var fId = new Text(Path.Combine(Common.InputPath, "mission_templates.txt"));
-            fId.GetString();
-            int n = Convert.ToInt32(fId.GetString(), CultureInfo.GetCultureInfo("en-US"));
-            var aMissionTemplates = new string[n];
-            for (int i = 0; i < n; i++)
+            using var reader = new TokenizingFileReader(inputPath);
+            reader.SkipLine(); // "missionsfile version 1"
+            var count = reader.ReadInt32();
+
+            var missionTemplates = new byte[count][];
+            for (var i = 0; i < count; i++)
             {
-                fId.GetWord();
-                aMissionTemplates[i] = fId.GetWord();
+                reader.SkipLexem(); // "mst_..."
+                if (!reader.ReadLexem(out missionTemplates[i]))
+                    break;
 
-                fId.GetWord();
-                fId.GetWord();
-                fId.GetWord();
+                // Skip flags, mission_type, description
+                reader.SkipLexem();
+                reader.SkipLexem();
+                reader.SkipLexem();
 
-                int iSpawnRecords = fId.GetInt();
-                for (int j = 0; j < iSpawnRecords; j++)
+                var spawnRecordsCount = reader.ReadInt32();
+                for (var j = 0; j < spawnRecordsCount; j++)
                 {
-                    fId.GetWord();
-                    fId.GetWord();
-                    fId.GetWord();
-                    fId.GetWord();
-                    fId.GetWord();
+                    // Skip entry_no, spawn_flags, alter_flags, ai_flags, number_of_troops (5 lexems)
+                    for (var s = 0; s < 5; s++)
+                        reader.SkipLexem();
 
-                    int iItems = fId.GetInt();
-
-                    for (int k = 0; k < iItems; k++) fId.GetWord();
+                    var itemsCount = reader.ReadInt32();
+                    for (var k = 0; k < itemsCount; k++)
+                        reader.SkipLexem();
                 }
-                int iTriggers = fId.GetInt();
-                for (int t = 0; t < iTriggers; t++)
+
+                var triggersCount = reader.ReadInt32();
+                for (var t = 0; t < triggersCount; t++)
                 {
-                    fId.GetWord();
-                    fId.GetWord();
-                    fId.GetWord();
+                    // Skip check_interval, delay_interval, rearm_interval
+                    reader.SkipLexem();
+                    reader.SkipLexem();
+                    reader.SkipLexem();
 
-                    int iRecords = fId.GetInt();
-                    for (int r = 0; r < iRecords; r++)
+                    // Conditions & consequences (2 blocks of opcodes)
+                    for (var b = 0; b < 2; b++)
                     {
-                        fId.GetWord();
-                        int iParams = fId.GetInt();
-                        for (int p = 0; p < iParams; p++) fId.GetWord();
-                    }
-
-                    iRecords = fId.GetInt();
-                    for (int r = 0; r < iRecords; r++)
-                    {
-                        fId.GetWord();
-                        int iParams = fId.GetInt();
-                        for (int p = 0; p < iParams; p++) fId.GetWord();
+                        var recordsCount = reader.ReadInt32();
+                        for (var r = 0; r < recordsCount; r++)
+                        {
+                            reader.SkipLexem(); // opcode
+                            var paramsCount = reader.ReadInt32();
+                            for (var p = 0; p < paramsCount; p++)
+                                reader.SkipLexem();
+                        }
                     }
                 }
             }
-            fId.Close();
 
-            return aMissionTemplates;
+            return missionTemplates;
         }
 
-        public static string DecompileSpawnFlags(DWORD dwSpawnFlag)
+        public static void WriteSpawnFlags(Utf8FileWriter writer, uint spawnFlag)
         {
-            var sbSpawnFlag = new StringBuilder(2048);
-            DWORD dwTeam = (dwSpawnFlag & 0x0000F000) >> 12;
-            if (dwTeam == 8)
-                sbSpawnFlag.Append("mtef_team_member_2|");
-            else if (dwTeam != 0)
-                sbSpawnFlag.AppendFormat(CultureInfo.GetCultureInfo("en-US"), "mtef_team_{0}|", dwTeam - 1);
+            var hasAny = false;
+            var team = (spawnFlag & 0x0000F000) >> 12;
 
-            string[] strSpawnFlags = { "mtef_enemy_party", "mtef_ally_party", "mtef_scene_source", "mtef_conversation_source", "mtef_visitor_source",
-				"mtef_defenders", "mtef_attackers", "mtef_no_leader", "mtef_no_companions", "mtef_no_regulars", "mtef_infantry_first",
-				"mtef_archers_first", "mtef_cavalry_first", "mtef_no_auto_reset", "mtef_reverse_order", "mtef_use_exact_number" };
-			DWORD[] dwSpawnFlags = { 0x00000001, 0x00000002, 0x00000004, 0x00000008, 0x00000010, 0x00000040, 0x00000080, 0x00000100,
-				0x00000200, 0x00000400, 0x00010000, 0x00020000, 0x00040000, 0x00080000, 0x01000000, 0x02000000 };
-
-            for (int i = 0; i < dwSpawnFlags.Length; i++)
+            if (team == 8)
             {
-                if ((dwSpawnFlag & dwSpawnFlags[i]) == 0) continue;
-                sbSpawnFlag.Append(strSpawnFlags[i]);
-                sbSpawnFlag.Append('|');
+                writer.Write("mtef_team_member_2"u8);
+                hasAny = true;
             }
-            
-            if (sbSpawnFlag.Length == 0)
-                sbSpawnFlag.Append('0');
-            else
-                sbSpawnFlag.Length--;
-
-            return sbSpawnFlag.ToString();
-        }
-
-        public static string DecompileAlterFlags(DWORD dwAlterFlag)
-        {
-            var sbAlterFlag = new StringBuilder(2048);
-            string[] strAlterFlagsConst = { "af_override_everything", "af_override_all", "af_override_all_but_horse", "af_override_weapons" };
-			DWORD[] dwAlterFlagsConst = { 0x000001FF, 0x000001BF, 0x000000BF, 0x0000000f };
-			for (int i = 0; i < 4; i++)
-			{
-			    var temp = dwAlterFlag & dwAlterFlagsConst[i];
-			    if (temp - dwAlterFlagsConst[i] != 0) continue;
-			    sbAlterFlag.Append(strAlterFlagsConst[i]);
-			    sbAlterFlag.Append('|');
-			    dwAlterFlag ^= dwAlterFlagsConst[i];
-			    break;
-			}
-
-            string[] strAlterFlags = { "af_require_civilian", "af_override_fullhelm", "af_override_horse", "af_override_gloves", "af_override_foot", "af_override_body",
-				"af_override_head", "af_override_weapon_3", "af_override_weapon_2", "af_override_weapon_1", "af_override_weapon_0" };
-			DWORD[] dwAlterFlags = { 0x10000000, 0x00000200, 0x00000100, 0x00000080, 0x00000040, 0x00000020,
-				0x00000010, 0x00000008, 0x00000004, 0x00000002, 0x00000001 };
-			for (int i = 0; i < dwAlterFlags.Length; i++ )
-			{
-			    var temp  = dwAlterFlag & dwAlterFlags[i];
-			    if (temp - dwAlterFlags[i] != 0) continue;
-			    sbAlterFlag.Append(strAlterFlags[i]);
-			    sbAlterFlag.Append('|');
-			    dwAlterFlag ^= dwAlterFlags[i];
-			}
-            
-            if (sbAlterFlag.Length == 0)
-                sbAlterFlag.Append('0');
-            else
-                sbAlterFlag.Length--;
-
-            return sbAlterFlag.ToString();
-        }
-
-        public static void Decompile()
-        {
-            var fMissionTemplates = new Text(Path.Combine(Common.InputPath, "mission_templates.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_mission_templates.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.MissionTemplates);
-            fMissionTemplates.GetString();
-            int iMissionTemplates = fMissionTemplates.GetInt();
-            for (int m = 0; m < iMissionTemplates; m++)
+            else if (team != 0)
             {
-                fMissionTemplates.GetWord();
-                fSource.Write("  (\"{0}\",", fMissionTemplates.GetWord());
+                writer.Write("mtef_team_"u8);
+                writer.Write(team - 1);
+                hasAny = true;
+            }
 
-                var dwFlag = fMissionTemplates.GetDWord();
-                var sbFlag = new StringBuilder(256);
-                string[] strFlags = { "mtf_arena_fight", "mtf_battle_mode", "mtf_commit_casualties", "mtf_no_blood", "mtf_synch_inventory" };
-                DWORD[] dwFlags = { 0x00000001, 0x00000002, 0x00000010, 0x00000100, 0x00010000 };
-                for (int i = 0; i < dwFlags.Length; i++)
+            ReadOnlySpan<uint> flagMasks =
+            [
+                0x00000001, 0x00000002, 0x00000004, 0x00000008,
+                0x00000010, 0x00000040, 0x00000080, 0x00000100,
+                0x00000200, 0x00000400, 0x00010000, 0x00020000,
+                0x00040000, 0x00080000, 0x01000000, 0x02000000
+            ];
+
+            for (var i = 0; i < flagMasks.Length; i++)
+            {
+                if ((spawnFlag & flagMasks[i]) == 0)
+                    continue;
+
+                if (hasAny)
+                    writer.Write((byte)'|');
+                hasAny = true;
+
+                switch (i)
                 {
-                    if ((dwFlag & dwFlags[i]) == 0) continue;
-                    dwFlag ^= dwFlags[i];
-                    sbFlag.Append(strFlags[i]);
-                    sbFlag.Append('|');
+                    case 0: writer.Write("mtef_enemy_party"u8); break;
+                    case 1: writer.Write("mtef_ally_party"u8); break;
+                    case 2: writer.Write("mtef_scene_source"u8); break;
+                    case 3: writer.Write("mtef_conversation_source"u8); break;
+                    case 4: writer.Write("mtef_visitor_source"u8); break;
+                    case 5: writer.Write("mtef_defenders"u8); break;
+                    case 6: writer.Write("mtef_attackers"u8); break;
+                    case 7: writer.Write("mtef_no_leader"u8); break;
+                    case 8: writer.Write("mtef_no_companions"u8); break;
+                    case 9: writer.Write("mtef_no_regulars"u8); break;
+                    case 10: writer.Write("mtef_infantry_first"u8); break;
+                    case 11: writer.Write("mtef_archers_first"u8); break;
+                    case 12: writer.Write("mtef_cavalry_first"u8); break;
+                    case 13: writer.Write("mtef_no_auto_reset"u8); break;
+                    case 14: writer.Write("mtef_reverse_order"u8); break;
+                    case 15: writer.Write("mtef_use_exact_number"u8); break;
+                }
+            }
+
+            if (!hasAny)
+                writer.Write((byte)'0');
+        }
+
+        public static void WriteAlterFlags(Utf8FileWriter writer, uint alterFlag)
+        {
+            var hasAny = false;
+            ReadOnlySpan<uint> constMasks = [0x000001FF, 0x000001BF, 0x000000BF, 0x0000000F];
+
+            for (var i = 0; i < constMasks.Length; i++)
+            {
+                var mask = constMasks[i];
+                if ((alterFlag & mask) != mask)
+                    continue;
+
+                writer.Write(i switch
+                {
+                    0 => "af_override_everything"u8,
+                    1 => "af_override_all"u8,
+                    2 => "af_override_all_but_horse"u8,
+                    _ => "af_override_weapons"u8
+                });
+
+                alterFlag ^= mask;
+                hasAny = true;
+                break;
+            }
+
+            ReadOnlySpan<uint> flagMasks =
+            [
+                0x10000000, 0x00000200, 0x00000100, 0x00000080,
+                0x00000040, 0x00000020, 0x00000010, 0x00000008,
+                0x00000004, 0x00000002, 0x00000001
+            ];
+
+            for (var i = 0; i < flagMasks.Length; i++)
+            {
+                var mask = flagMasks[i];
+                if ((alterFlag & mask) != mask)
+                    continue;
+
+                if (hasAny)
+                    writer.Write((byte)'|');
+                hasAny = true;
+
+                switch (i)
+                {
+                    case 0: writer.Write("af_require_civilian"u8); break;
+                    case 1: writer.Write("af_override_fullhelm"u8); break;
+                    case 2: writer.Write("af_override_horse"u8); break;
+                    case 3: writer.Write("af_override_gloves"u8); break;
+                    case 4: writer.Write("af_override_foot"u8); break;
+                    case 5: writer.Write("af_override_body"u8); break;
+                    case 6: writer.Write("af_override_head"u8); break;
+                    case 7: writer.Write("af_override_weapon_3"u8); break;
+                    case 8: writer.Write("af_override_weapon_2"u8); break;
+                    case 9: writer.Write("af_override_weapon_1"u8); break;
+                    case 10: writer.Write("af_override_weapon_0"u8); break;
+                }
+                alterFlag ^= mask;
+            }
+
+            if (!hasAny)
+                writer.Write((byte)'0');
+        }
+
+        public static void WriteFlags(Utf8FileWriter writer, uint flag)
+        {
+            var hasAny = false;
+            ReadOnlySpan<uint> flagMasks = [0x00000001, 0x00000002, 0x00000010, 0x00000100, 0x00010000];
+
+            for (var i = 0; i < flagMasks.Length; i++)
+            {
+                if ((flag & flagMasks[i]) == 0)
+                    continue;
+
+                if (hasAny)
+                    writer.Write((byte)'|');
+                hasAny = true;
+
+                switch (i)
+                {
+                    case 0: writer.Write("mtf_arena_fight"u8); break;
+                    case 1: writer.Write("mtf_battle_mode"u8); break;
+                    case 2: writer.Write("mtf_commit_casualties"u8); break;
+                    case 3: writer.Write("mtf_no_blood"u8); break;
+                    case 4: writer.Write("mtf_synch_inventory"u8); break;
+                }
+            }
+
+            if (!hasAny)
+                writer.Write((byte)'0');
+        }
+
+        public static void Decompile(DecompilationContext ctx)
+        {
+            var inputPath = ctx.ResolveFullFilePath("mission_templates.txt");
+            var outputPath = Path.Combine(ctx.OutputDirectory, "module_mission_templates.py");
+
+            using var reader = new TokenizingFileReader(inputPath);
+            using var writer = new Utf8FileWriter(outputPath);
+
+            writer.WriteLine(Header.Standard);
+            writer.WriteLine(Header.MissionTemplates);
+
+            reader.SkipLine(); // "missionsfile version 1"
+            var count = reader.ReadInt32();
+            var itemsList = ctx.Items;
+
+            for (var m = 0; m < count; m++)
+            {
+                if (!reader.SkipLexem()) // "mst_..."
+                    break;
+
+                reader.ReadLexem(out ReadOnlySpan<byte> missionName);
+                var flag = reader.ReadUInt32();
+                var type = reader.ReadInt32();
+                reader.ReadLexem(out ReadOnlySpan<byte> description);
+
+                writer.Write("  (\""u8);
+                writer.Write(missionName);
+                writer.Write("\", "u8);
+                WriteFlags(writer, flag);
+                writer.Write(", "u8);
+
+                switch (type)
+                {
+                    case 8: writer.WriteLine("charge,"u8); break;
+                    case 10: writer.WriteLine("charge_with_ally,"u8); break;
+                    default:
+                        writer.Write(type);
+                        writer.WriteLine(","u8);
+                        break;
                 }
 
-                if (sbFlag.Length == 0)
-                    sbFlag.Append('0');
-                else
-                    sbFlag.Length--;
-                
-                fSource.Write(" {0},", sbFlag.ToString());
+                writer.Write("  \""u8);
+                writer.WriteReplacedEscaped(description, (byte)'_', (byte)' ');
+                writer.WriteLine("\",\n  ["u8);
 
-                var iType = fMissionTemplates.GetInt();
-                var strType = "";
-                if (iType == 8)
-                    strType = "charge";
-                else if (iType == 10)
-                    strType = "charge_with_ally";
-
-                if (strType.Length > 0)
-                    fSource.WriteLine(" {0},", strType);
-                else
-                    fSource.WriteLine(" {0},", iType);
-
-                fSource.WriteLine("  \"{0}\",\r\n  [", fMissionTemplates.GetWord().Replace('_', ' '));
-                var iSpawnRecords = fMissionTemplates.GetInt();
-                for (int i = 0; i < iSpawnRecords; i++)
+                var spawnRecordsCount = reader.ReadInt32();
+                for (var i = 0; i < spawnRecordsCount; i++)
                 {
-                    var iNum = fMissionTemplates.GetInt();
-                    var dwSpawnFlag = fMissionTemplates.GetDWord();
-                    var dwAlterFlag = fMissionTemplates.GetDWord();
-                    var dwAIFlag = fMissionTemplates.GetDWord();
-                    var iTroops = fMissionTemplates.GetInt();
-                    var iItems = fMissionTemplates.GetInt();
-                    fSource.Write("    ({0}, {1}, {2}", iNum, DecompileSpawnFlags(dwSpawnFlag), DecompileAlterFlags(dwAlterFlag));
+                    var entryNo = reader.ReadInt32();
+                    var spawnFlag = reader.ReadUInt32();
+                    var alterFlag = reader.ReadUInt32();
+                    var aiFlag = reader.ReadUInt32();
+                    var troopsCount = reader.ReadInt32();
+                    var itemsCount = reader.ReadInt32();
 
-                    if (dwAIFlag == 0x00000010)
-                        fSource.Write(", aif_start_alarmed");
+                    writer.Write("    ("u8);
+                    writer.Write(entryNo);
+                    writer.Write(", "u8);
+                    WriteSpawnFlags(writer, spawnFlag);
+                    writer.Write(", "u8);
+                    WriteAlterFlags(writer, alterFlag);
+
+                    if (aiFlag == 0x00000010)
+                    {
+                        writer.Write(", aif_start_alarmed"u8);
+                    }
                     else
-                        fSource.Write(", {0}", dwAIFlag);
+                    {
+                        writer.Write(", "u8);
+                        writer.Write(aiFlag);
+                    }
 
-                    fSource.Write(", {0}, [", iTroops);
-                    
-                    var itemsList = new int[iItems];
-                    for (int j = 0; j < iItems; j++) itemsList[j] = fMissionTemplates.GetInt();
-                    fSource.WriteLine("{0}]),", String.Join(",", itemsList.Select(t => t < Common.Items.Count && t > -1 ? $"itm_{Common.Items[t]}" : t.ToString(CultureInfo.GetCultureInfo("en-US")))));
+                    writer.Write(", "u8);
+                    writer.Write(troopsCount);
+                    writer.Write(", ["u8);
+
+                    for (var j = 0; j < itemsCount; j++)
+                    {
+                        var itemIdx = reader.ReadInt32();
+                        if ((uint)itemIdx < (uint)itemsList.Count)
+                        {
+                            writer.Write("itm_"u8);
+                            writer.Write(itemsList[itemIdx]);
+                        }
+                        else
+                        {
+                            writer.Write(itemIdx);
+                        }
+
+                        if (j != itemsCount - 1)
+                            writer.Write((byte)',');
+                    }
+
+                    writer.WriteLine("]),"u8);
                 }
-                fSource.WriteLine("  ],\r\n  [");
 
-                int iTriggers = fMissionTemplates.GetInt();
-                for (int i = 0; i < iTriggers; i++)
+                writer.WriteLine("  ],\n  ["u8);
+
+                var triggersCount = reader.ReadInt32();
+                for (var i = 0; i < triggersCount; i++)
                 {
-                    fSource.Write("    (");
-                    for (int j = 0; j < 3; j++)
+                    writer.Write("    ("u8);
+                    for (var j = 0; j < 3; j++)
                     {
-                        double dInterval = fMissionTemplates.GetDouble();
-                        fSource.Write("{0}, ", Common.GetTriggerParam(dInterval));
-                    }
-                    fSource.Write("\r\n    [");
-
-                    int iConditionRecords = fMissionTemplates.GetInt();
-                    if (iConditionRecords != 0)
-                    {
-                        fSource.WriteLine();
-                        Common.PrintStatement(ref fMissionTemplates, ref fSource, iConditionRecords, "      ");
-                        fSource.Write("    ");
-                    }
-                    fSource.Write("],\r\n    [");
-                    iConditionRecords = fMissionTemplates.GetInt();
-                    if (iConditionRecords != 0)
-                    {
-                        fSource.WriteLine();
-                        Common.PrintStatement(ref fMissionTemplates, ref fSource, iConditionRecords, "      ");
-                        fSource.Write("    ");
+                        var interval = reader.ReadDouble();
+                        ctx.WriteTriggerParam(writer, interval);
+                        writer.Write(", "u8);
                     }
 
-                    fSource.Write("]),\r\n\r\n");
+                    writer.Write("\n    ["u8);
+
+                    var conditionRecords = reader.ReadInt32();
+                    if (conditionRecords != 0)
+                    {
+                        writer.WriteLine();
+                        ctx.PrintStatement(reader, writer, conditionRecords, "      "u8);
+                        writer.Write("    "u8);
+                    }
+
+                    writer.Write("],\n    ["u8);
+
+                    var consequenceRecords = reader.ReadInt32();
+                    if (consequenceRecords != 0)
+                    {
+                        writer.WriteLine();
+                        ctx.PrintStatement(reader, writer, consequenceRecords, "      "u8);
+                        writer.Write("    "u8);
+                    }
+
+                    writer.Write("]),\n\n"u8);
                 }
-                fSource.Write("  ]),\r\n\r\n");
-            }
-            fSource.Write("]");
-            fSource.Close();
-            fMissionTemplates.Close();
 
-            Common.GenerateId("ID_mission_templates.py", Common.MissionTemplates, "mst");
+                writer.Write("  ]),\n\n"u8);
+            }
+
+            writer.Write((byte)']');
+
+            ctx.GenerateId("ID_mission_templates.py", ctx.MissionTemplates, "mst"u8);
+            ctx.GenerateId("ID_mission_templates.py", ctx.MissionTemplates, "mt"u8);
         }
     }
 }

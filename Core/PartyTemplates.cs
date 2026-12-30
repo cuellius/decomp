@@ -1,138 +1,278 @@
 ﻿using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
-using System.Text;
-using DWORD64 = System.UInt64;
-using DWORD = System.UInt32;
-using WORD = System.UInt16;
+using Decomp.Core.IO;
 
-namespace Decomp.Core
+namespace Decomp.Core;
+
+public static class PartyTemplates
 {
-    public static class PartyTemplates
+    public static IReadOnlyList<byte[]> Initialize(DecompilationContext ctx)
     {
-        public static string[] Initialize()
+        var inputPath = ctx.ResolveFullFilePath("party_templates.txt");
+        if (!File.Exists(inputPath))
+            return [];
+
+        using var reader = new TokenizingFileReader(inputPath);
+        reader.SkipLine(); // "partytemplatesfile version 1"
+        var count = reader.ReadInt32();
+
+        var ptemps = new byte[count][];
+        for (var i = 0; i < count; i++)
         {
-            if (!File.Exists(Path.Combine(Common.InputPath, "party_templates.txt"))) return Array.Empty<string>();
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId))
+                break;
 
-            var fId = new Win32FileReader(Path.Combine(Common.InputPath, "party_templates.txt"));
-            fId.ReadLine();
-            var n = Convert.ToInt32(fId.ReadLine(), CultureInfo.GetCultureInfo("en-US"));
-            var aPartyTemplates = new string[n];
-            for (int i = 0; i < n; i++)
+            var idSpan = rawId.Length > 3 ? rawId[3..] : rawId; // cut "pt_"
+            ptemps[i] = idSpan.ToArray();
+
+            // Skip: name, flags, menu, faction, personality (5 tokens)
+            for (var j = 0; j < 5; j++)
+                reader.SkipLexem();
+
+            // 6 unit stack slots (if troop == -1, only a single -1 value follows; otherwise, 4 values ​​follow)
+            for (var s = 0; s < 6; s++)
             {
-                var str = fId.ReadLine();
-                if (str != null)
-                    aPartyTemplates[i] = str.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[0].Remove(0, 3);
-            }
-            fId.Close();
+                var troopIdx = reader.ReadInt32();
+                if (troopIdx == -1)
+                    continue;
 
-            return aPartyTemplates;
-        }
-
-        public static string DecompileFlags(DWORD64 dwFlag)
-        {
-            var sbFlag = new StringBuilder(2048);
-            var wIcon = (WORD)(dwFlag & 0xFF);
-            var wCarriesGoods = (WORD)((dwFlag & 0x00FF000000000000) >> 48);
-            var wCarriesGold = (WORD)((dwFlag & 0xFF00000000000000) >> 56);
-
-            if (wIcon != 0) sbFlag.Append(wIcon < Common.MapIcons.Count ? "icon_" + Common.MapIcons[wIcon] + "|" : Convert.ToString(wIcon, CultureInfo.GetCultureInfo("en-US")) + "|"); 
-            if (wCarriesGoods != 0) sbFlag.Append("carries_goods(" + wCarriesGoods + ")|");
-            if (wCarriesGold != 0) sbFlag.Append("carries_gold(" + wCarriesGold + ")|");
-
-            string[] strFlags = { "pf_disabled", "pf_is_ship", "pf_is_static", "pf_label_medium", "pf_label_large",
-			"pf_always_visible", "pf_default_behavior", "pf_auto_remove_in_town", "pf_quest_party", "pf_no_label", "pf_limit_members",
-			"pf_hide_defenders", "pf_show_faction", "pf_dont_attack_civilians", "pf_civilian" };
-            DWORD[] dwFlags = { 0x00000100, 0x00000200, 0x00000400, 0x00001000, 0x00002000, 0x00004000, 0x00010000,
-			0x00020000, 0x00040000, 0x00080000, 0x00100000, 0x00200000, 0x00400000, 0x02000000, 0x04000000 };
-            for (int i = 0; i < dwFlags.Length; i++)
-            {
-                if (((DWORD) dwFlag & dwFlags[i]) == 0) continue;
-                sbFlag.Append(strFlags[i]);
-                sbFlag.Append('|');
-            }
-
-            if (sbFlag.Length == 0)
-                sbFlag.Append('0');
-            else
-                sbFlag.Length--;
-
-            return sbFlag.ToString();
-        }
-
-        public static string DecompilePersonality(DWORD dwPersonality)
-        {
-            switch (dwPersonality)
-            {
-                case 0x89:
-                    return "soldier_personality";
-                case 0x07:
-                    return "merchant_personality";
-                case 0x0B:
-                    return "escorted_merchant_personality";
-                case 0x138:
-                    return "bandit_personality";
-                default:
-                    var sbPersonality = new StringBuilder((dwPersonality & 0x100) != 0 ? "banditness|" : "", 64);
-                    
-                    var wCourage = (WORD)(dwPersonality & 0xF);
-                    var wAggressiveness = (WORD)((dwPersonality & 0xF0) >> 4);
-
-                    if (wCourage >= 4 && wCourage <= 15) sbPersonality.Append($"courage_{wCourage}|"); 
-                    if (wAggressiveness > 0 && wAggressiveness <= 15) sbPersonality.Append($"aggressiveness_{wAggressiveness}|");
-
-                    if (sbPersonality.Length == 0)
-                        sbPersonality.Append('0');
-                    else
-                        sbPersonality.Length--;
-                    
-                    return sbPersonality.ToString();
+                reader.SkipLexem(); // min
+                reader.SkipLexem(); // max
+                reader.SkipLexem(); // memberFlag
             }
         }
 
-        public static void Decompile()
-        {
-            var fTemplates = new Text(Path.Combine(Common.InputPath, "party_templates.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, @"module_party_templates.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.PartyTemplates);
-            fTemplates.GetString();
-            var iTemplates = fTemplates.GetInt();
-            for (int i = 0; i < iTemplates; i++)
-            {
-                fSource.Write("  (\"{0}\", \"{1}\"", fTemplates.GetWord().Remove(0, 3), fTemplates.GetWord());
-
-                var dwFlag = fTemplates.GetUInt64();
-                fSource.Write(", {0}, {1}", DecompileFlags(dwFlag), fTemplates.GetInt());
-
-                var iFaction = fTemplates.GetInt();
-                if (iFaction >= 0 && iFaction < Common.Factions.Count)
-                    fSource.Write(", fac_{0}", Common.Factions[iFaction]);
-                else
-                    fSource.Write(", {0}", iFaction);
-
-                var dwPersonality = fTemplates.GetUInt();
-                fSource.Write(", {0}, [", DecompilePersonality(dwPersonality));
-
-                
-                var sbTroopList = new StringBuilder(1024);
-                for (int iStack = 0; iStack < 6; iStack++)
-                {
-                    var iTroop = fTemplates.GetInt();
-                    if (-1 == iTroop) continue;
-                    var iMinTroops = fTemplates.GetInt();
-                    var iMaxTroops = fTemplates.GetInt();
-                    var dwMemberFlag = fTemplates.GetDWord();
-                    sbTroopList.Append($"({(iTroop < Common.Troops.Count ? "trp_" + Common.Troops[iTroop] : iTroop.ToString(CultureInfo.GetCultureInfo("en-US")))}, {iMinTroops}, {iMaxTroops}{(dwMemberFlag == 1 ? ", pmf_is_prisoner" : "")}),");
-                }
-                if (sbTroopList.Length != 0) sbTroopList.Length--;
-                fSource.WriteLine("{0}]),", sbTroopList);
-            }
-            fSource.Write("]");
-            fSource.Close();
-            fTemplates.Close();
-
-            Common.GenerateId("ID_party_templates.py", Common.PTemps, "pt");
-        }
+        return ptemps;
     }
+
+    public static void WriteFlags(DecompilationContext ctx, Utf8FileWriter writer, ulong flag)
+    {
+        var hasAny = false;
+        var icon = (ushort)(flag & 0xFF);
+        var carriesGoods = (ushort)((flag & 0x00FF000000000000UL) >> 48);
+        var carriesGold = (ushort)((flag & 0xFF00000000000000UL) >> 56);
+
+        if (icon != 0)
+        {
+            var iconsList = ctx.MapIcons;
+            if (icon < iconsList.Count)
+            {
+                writer.Write("icon_"u8);
+                writer.Write(iconsList[icon]);
+            }
+            else
+            {
+                writer.Write(icon);
+            }
+            hasAny = true;
+        }
+
+        if (carriesGoods != 0)
+        {
+            if (hasAny) writer.Write((byte)'|');
+            writer.Write("carries_goods("u8);
+            writer.Write(carriesGoods);
+            writer.Write((byte)')');
+            hasAny = true;
+        }
+
+        if (carriesGold != 0)
+        {
+            if (hasAny) writer.Write((byte)'|');
+            writer.Write("carries_gold("u8);
+            writer.Write(carriesGold);
+            writer.Write((byte)')');
+            hasAny = true;
+        }
+
+        ReadOnlySpan<uint> flagMasks =
+        [
+            0x00000100, 0x00000200, 0x00000400, 0x00001000, 0x00002000,
+            0x00004000, 0x00010000, 0x00020000, 0x00040000, 0x00080000,
+            0x00100000, 0x00200000, 0x00400000, 0x02000000, 0x04000000
+        ];
+
+        var lowFlags = (uint)flag;
+        for (var i = 0; i < flagMasks.Length; i++)
+        {
+            if ((lowFlags & flagMasks[i]) == 0)
+                continue;
+
+            if (hasAny) writer.Write((byte)'|');
+            hasAny = true;
+
+            switch (i)
+            {
+                case 0: writer.Write("pf_disabled"u8); break;
+                case 1: writer.Write("pf_is_ship"u8); break;
+                case 2: writer.Write("pf_is_static"u8); break;
+                case 3: writer.Write("pf_label_medium"u8); break;
+                case 4: writer.Write("pf_label_large"u8); break;
+                case 5: writer.Write("pf_always_visible"u8); break;
+                case 6: writer.Write("pf_default_behavior"u8); break;
+                case 7: writer.Write("pf_auto_remove_in_town"u8); break;
+                case 8: writer.Write("pf_quest_party"u8); break;
+                case 9: writer.Write("pf_no_label"u8); break;
+                case 10: writer.Write("pf_limit_members"u8); break;
+                case 11: writer.Write("pf_hide_defenders"u8); break;
+                case 12: writer.Write("pf_show_faction"u8); break;
+                case 13: writer.Write("pf_dont_attack_civilians"u8); break;
+                case 14: writer.Write("pf_civilian"u8); break;
+            }
+        }
+
+        if (!hasAny)
+            writer.Write((byte)'0');
+    }
+
+    public static void WritePersonality(Utf8FileWriter writer, uint personality)
+    {
+        switch (personality)
+        {
+            case 0x89:
+                writer.Write("soldier_personality"u8);
+                return;
+            case 0x07:
+                writer.Write("merchant_personality"u8);
+                return;
+            case 0x0B:
+                writer.Write("escorted_merchant_personality"u8);
+                return;
+            case 0x138:
+                writer.Write("bandit_personality"u8);
+                return;
+        }
+
+        var hasAny = false;
+        if ((personality & 0x100) != 0)
+        {
+            writer.Write("banditness"u8);
+            hasAny = true;
+        }
+
+        var courage = personality & 0xF;
+        var aggressiveness = (personality & 0xF0) >> 4;
+
+        if (courage is >= 4 and <= 15)
+        {
+            if (hasAny) writer.Write((byte)'|');
+            writer.Write("courage_"u8);
+            writer.Write(courage);
+            hasAny = true;
+        }
+
+        if (aggressiveness is > 0 and <= 15)
+        {
+            if (hasAny) writer.Write((byte)'|');
+            writer.Write("aggressiveness_"u8);
+            writer.Write(aggressiveness);
+            hasAny = true;
+        }
+
+        if (!hasAny)
+            writer.Write((byte)'0');
+    }
+
+    public static IReadOnlyList<byte[]> DecompileAndInitialize(DecompilationContext ctx)
+    {
+        var inputPath = ctx.ResolveFullFilePath("party_templates.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_party_templates.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.PartyTemplates);
+
+        reader.SkipLine(); // "partytemplatesfile version 1"
+        var count = reader.ReadInt32();
+
+        var ptemps = new byte[count][];
+        var factionsList = ctx.Factions;
+        var troopsList = ctx.Troops;
+
+        for (var i = 0; i < count; i++)
+        {
+            if (!reader.ReadLexem(out ReadOnlySpan<byte> rawId) ||
+                !reader.ReadLexem(out ReadOnlySpan<byte> rawName))
+                break;
+
+            var idSpan = rawId.Length > 3 ? rawId[3..] : rawId;
+            ptemps[i] = idSpan.ToArray();
+
+            var flag = reader.ReadUInt64();
+            var menuIdx = reader.ReadInt32();
+
+            writer.Write("  (\""u8);
+            writer.Write(idSpan);
+            writer.Write("\", \""u8);
+            writer.Write(rawName);
+            writer.Write("\", "u8);
+            WriteFlags(ctx, writer, flag);
+            writer.Write(", "u8);
+            writer.Write(menuIdx);
+
+            var factionIdx = reader.ReadInt32();
+            writer.Write(", "u8);
+            if ((uint)factionIdx < (uint)factionsList.Count)
+            {
+                writer.Write("fac_"u8);
+                writer.Write(factionsList[factionIdx]);
+            }
+            else
+            {
+                writer.Write(factionIdx);
+            }
+
+            var personality = reader.ReadUInt32();
+            writer.Write(", "u8);
+            WritePersonality(writer, personality);
+            writer.Write(", ["u8);
+
+            var firstStack = true;
+            for (var s = 0; s < 6; s++)
+            {
+                var troopIdx = reader.ReadInt32();
+                if (troopIdx == -1)
+                    continue;
+
+                var minTroops = reader.ReadInt32();
+                var maxTroops = reader.ReadInt32();
+                var memberFlag = reader.ReadUInt32();
+
+                if (!firstStack)
+                    writer.Write((byte)',');
+                firstStack = false;
+
+                writer.Write((byte)'(');
+                if ((uint)troopIdx < (uint)troopsList.Count)
+                {
+                    writer.Write("trp_"u8);
+                    writer.Write(troopsList[troopIdx]);
+                }
+                else
+                {
+                    writer.Write(troopIdx);
+                }
+
+                writer.Write(", "u8);
+                writer.Write(minTroops);
+                writer.Write(", "u8);
+                writer.Write(maxTroops);
+                if (memberFlag == 1)
+                    writer.Write(", pmf_is_prisoner"u8);
+                writer.Write((byte)')');
+            }
+
+            writer.WriteLine("]),"u8);
+        }
+
+        writer.Write((byte)']');
+
+        ctx.GenerateId("ID_party_templates.py", ptemps, "pt"u8);
+        return ptemps;
+    }
+
+    public static void Decompile(DecompilationContext ctx) => DecompileAndInitialize(ctx);
 }

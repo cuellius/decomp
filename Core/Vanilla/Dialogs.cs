@@ -1,105 +1,99 @@
-﻿using System.IO;
-using System.Text;
-using DWORD = System.UInt32;
+﻿using System;
+using System.IO;
+using Decomp.Core.IO;
+using Decomp.Core.Operators;
 
-namespace Decomp.Core.Vanilla
+namespace Decomp.Core.Vanilla;
+
+public static class Dialogs
 {
-    public static class Dialogs
+    public static void Decompile(DecompilationContext ctx)
     {
-        public static void Decompile()
+        var inputPath = ctx.ResolveFullFilePath("conversation.txt");
+        var outputPath = Path.Combine(ctx.OutputDirectory, "module_dialogs.py");
+
+        using var reader = new TokenizingFileReader(inputPath);
+        using var writer = new Utf8FileWriter(outputPath);
+
+        writer.WriteLine(Header.Standard);
+        writer.WriteLine(Header.Dialogs);
+
+        reader.SkipLine(); // "dialogsfile version 1"
+        var count = reader.ReadInt32();
+        var statesList = ctx.DialogStates;
+
+        for (var t = 0; t < count; t++)
         {
-            var fDialogs = new Text(Path.Combine(Common.InputPath, "conversation.txt"));
-            var fSource = new Win32FileWriter(Path.Combine(Common.OutputPath, "module_dialogs.py"));
-            fSource.WriteLine(Header.Standard);
-            fSource.WriteLine(Header.Dialogs);
-            fDialogs.GetString();
-            var iDialogs = fDialogs.GetInt();
-            for (int t = 0; t < iDialogs; t++)
+            if (!reader.SkipLexem()) // dialog id ("dlga_...")
+                break;
+
+            var dialogPartner = reader.ReadUInt32();
+            var startingState = reader.ReadInt32();
+
+            writer.Write("  ["u8);
+            Core.Dialogs.WriteDialogPartner(ctx, writer, dialogPartner);
+            writer.Write(", "u8);
+
+            if ((uint)startingState < (uint)statesList.Count)
             {
-                fDialogs.GetWord();
-                var dwDialogPartner = fDialogs.GetUInt();
-                var iStartingDialogState = fDialogs.GetInt();
-                var sbDialogPartner = new StringBuilder(256);
-
-                string[] strRepeatsPrefix = { "repeat_for_factions", "repeat_for_parties", "repeat_for_troops", "repeat_for_100", "repeat_for_1000" };
-                uint iRepeat = (dwDialogPartner & 0x00007000) >> 12;
-                if (iRepeat != 0)
-                {
-                    sbDialogPartner.Append(strRepeatsPrefix[iRepeat - 1]);
-                    sbDialogPartner.Append('|');
-                }
-
-                string[] strPartnerPrefix = { "plyr", "party_tpl", "auto_proceed", "multi_line" };
-                int[] iPartnerPrefix = { 0x00010000, 0x00020000, 0x00040000, 0x00080000 };
-                for (int i = 0; i < 4; i++)
-                {
-                    if ((iPartnerPrefix[i] & dwDialogPartner) == 0) continue;
-                    sbDialogPartner.Append(strPartnerPrefix[i]);
-                    sbDialogPartner.Append('|');
-                }
-
-                // ReSharper disable once InconsistentNaming
-                const DWORD PARTY_TPL = 0x00020000;
-                DWORD dwPartner = dwDialogPartner & 0x00000FFF;
-                if (dwPartner == 0x00000FFF)
-                    sbDialogPartner.Append("anyone|");
-                else if (dwPartner != 0)
-                {
-                    if ((dwDialogPartner & PARTY_TPL) != 0)
-                        sbDialogPartner.Append(dwPartner < Common.PTemps.Count ? "pt_" + Common.PTemps[(int)dwPartner] + "|" : $"{dwPartner}|");
-                    else
-                        sbDialogPartner.Append(dwPartner < Common.Troops.Count ? "trp_" + Common.Troops[(int)dwPartner] + "|" : $"{dwPartner}|");
-                }
-
-                DWORD dwOther = (dwDialogPartner & 0xFFF00000) >> 20;
-                if (dwOther != 0)
-                    sbDialogPartner.Append(dwOther < Common.Troops.Count ? "other(trp_" + Common.Troops[(int)dwOther] + ")|" : $"other({dwOther})|");
-
-                if (sbDialogPartner.Length == 0)
-                    sbDialogPartner.Append('0');
-                else
-                    sbDialogPartner.Length--;
-                
-                if (iStartingDialogState < Common.DialogStates.Count)
-                    fSource.Write("  [{0}, \"{1}\",\r\n    [", sbDialogPartner, Common.DialogStates[iStartingDialogState]);
-                else
-                    fSource.Write("  [{0}, {1},\r\n    [", sbDialogPartner, iStartingDialogState);
-
-                int iRecords = fDialogs.GetInt();
-                if (iRecords != 0)
-                {
-                    fSource.WriteLine();
-                    Common.PrintStatement(ref fDialogs, ref fSource, iRecords, "      ");
-                    fSource.WriteLine("    ],");
-                }
-                else
-                    fSource.WriteLine("],");
-
-                var strDialogText = fDialogs.GetWord();
-                fSource.WriteLine("    \"{0}\",", strDialogText.Replace('_', ' '));
-
-                int iEndingDialogState = fDialogs.GetInt();
-                
-                if (iEndingDialogState < Common.DialogStates.Count)
-                    fSource.Write("    \"{0}\",\r\n    [", Common.DialogStates[iEndingDialogState]);
-                else
-                    fSource.Write("    {0},\r\n    [", iEndingDialogState);
-
-                iRecords = fDialogs.GetInt();
-                if (iRecords != 0)
-                {
-                    fSource.WriteLine();
-                    Common.PrintStatement(ref fDialogs, ref fSource, iRecords, "      ");
-                    fSource.Write("    ]");
-                }
-                else
-                    fSource.Write("]");
-
-                fSource.WriteLine("],\r\n");
+                writer.Write((byte)'"');
+                writer.Write(statesList[startingState]);
+                writer.Write((byte)'"');
             }
-            fSource.Write("]");
-            fSource.Close();
-            fDialogs.Close();
+            else
+            {
+                writer.Write(startingState);
+            }
+
+            writer.Write(",\n    ["u8);
+
+            var conditionsCount = reader.ReadInt32();
+            if (conditionsCount != 0)
+            {
+                writer.WriteLine();
+                ctx.PrintStatement(reader, writer, conditionsCount, "      "u8);
+                writer.WriteLine("    ],"u8);
+            }
+            else
+            {
+                writer.WriteLine("],"u8);
+            }
+
+            reader.ReadLexem(out ReadOnlySpan<byte> dialogText);
+            writer.Write("    \""u8);
+            writer.WriteReplaced(dialogText, (byte)'_', (byte)' ');
+            writer.WriteLine("\","u8);
+
+            var endingState = reader.ReadInt32();
+            writer.Write("    "u8);
+            if ((uint)endingState < (uint)statesList.Count)
+            {
+                writer.Write((byte)'"');
+                writer.Write(statesList[endingState]);
+                writer.Write((byte)'"');
+            }
+            else
+            {
+                writer.Write(endingState);
+            }
+
+            writer.Write(",\n    ["u8);
+
+            var consequencesCount = reader.ReadInt32();
+            if (consequencesCount != 0)
+            {
+                writer.WriteLine();
+                ctx.PrintStatement(reader, writer, consequencesCount, "      "u8);
+                writer.Write("    ]"u8);
+            }
+            else
+            {
+                writer.Write((byte)']');
+            }
+
+            writer.WriteLine("],\n"u8);
         }
+
+        writer.Write((byte)']');
     }
 }

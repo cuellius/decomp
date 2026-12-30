@@ -128,7 +128,16 @@ std::string process_param_using_repl_table(const std::string &param, std::map<st
 	if (pref == "slot") return "Parameter.None";
 	if (pref == "profile") return "Parameter.None";
 	if (pref == "player") return "Parameter.None";
-	if (pref == "player") return "Parameter.None";
+	if (pref == "channel") return "Parameter.None";
+	if (pref == "overlay") return "Parameter.None";
+	if (pref == "option") return "Parameter.None";
+	if (pref == "group") return "Parameter.None";
+	if (pref == "banner") return "Parameter.None";
+	if (pref == "stat") return "Parameter.None";
+	if (pref == "unique") return "Parameter.None";
+	if (pref == "missile") return "Parameter.None";
+	if (pref == "type") return "Parameter.None";
+	if (pref == "type") return "Parameter.None";
 
 	if (suff == "id") fprintf(stderr, "WARNING: %s was not proceed!\n", param.data());
 	else if (suff == "no") fprintf(stderr, "WARNING: %s was not proceed!\n", param.data());
@@ -187,21 +196,23 @@ int main(int argc, char* argv[])
 
 	printf("Mount & Blade: Warband Decompiler -- Parser\n");
 	printf("File To Process: '%s'\n", argv[1]);
-	if(needed_version > 0) printf("Version: %.3f\n", needed_version / 1000.0);
+	if (needed_version > 0) 
+		printf("Version: %.3f\n", needed_version / 1000.0);
 
 	std::ifstream fin(argv[1]);
 	std::ofstream fout(argv[2]);
 
 	std::map<std::string, std::string> repl_table;
 	repl_table.insert({ "scene_prop_id", "Parameter.ScenePropIdentifier" });
-	repl_table.insert({ "string", "Parameter.String" });
-	repl_table.insert({ "material_name", "Parameter.String" });
-	repl_table.insert({ "new_material_name", "Parameter.String" });
-	repl_table.insert({ "mesh_name", "Parameter.String" });
-	repl_table.insert({ "string_id", "Parameter.String" });
-	repl_table.insert({ "string_no", "Parameter.String" });
+	repl_table.insert({ "string", "Parameter.StringRegister" });
+	repl_table.insert({ "material_name", "Parameter.StringRegister" });
+	repl_table.insert({ "new_material_name", "Parameter.StringRegister" });
+	repl_table.insert({ "mesh_name", "Parameter.StringRegister" });
+	repl_table.insert({ "string_id", "Parameter.StringRegister" });
+	repl_table.insert({ "string_no", "Parameter.StringRegister" });
 	repl_table.insert({ "position", "Parameter.Position" });
 	repl_table.insert({ "dest_position", "Parameter.Position" });
+	repl_table.insert({ "pos_register", "Parameter.Position" });
 	repl_table.insert({ "key_code", "Parameter.KeyCode" });
 	repl_table.insert({ "key_no", "Parameter.KeyCode" });
 	repl_table.insert({ "game_key_code", "Parameter.GameKeyCode" });
@@ -254,7 +265,7 @@ int main(int argc, char* argv[])
 	repl_table.insert({ "troop_no", "Parameter.TroopIdentifier" });
 	repl_table.insert({ "quest_id", "Parameter.QuestIdentifier" });
 	repl_table.insert({ "giver_troop_id", "Parameter.TroopIdentifier" });
-	repl_table.insert({ "mesh_name_string", "Parameter.String" });
+	repl_table.insert({ "mesh_name_string", "Parameter.StringRegister" });
 	repl_table.insert({ "sound_id", "Parameter.SoundIdentifier" });
 	repl_table.insert({ "sound_flags", "Parameter.SoundFlags" });
 	repl_table.insert({ "track_id", "Parameter.TrackIdentifier" });
@@ -266,7 +277,7 @@ int main(int argc, char* argv[])
 	repl_table.insert({ "mesh_no", "Parameter.MeshIdentifier" });
 	repl_table.insert({ "animation_id", "Parameter.AnimationIdentifier" });
 	repl_table.insert({ "item_kind_id", "Parameter.ItemIdentifier" });
-	repl_table.insert({ "string_register", "Parameter.String" });
+	repl_table.insert({ "string_register", "Parameter.StringRegister" });
 	repl_table.insert({ "item_kind_id", "Parameter.ItemIdentifier" });
 	repl_table.insert({ "hex_colour_code", "Parameter.Color" });
 	repl_table.insert({ "code", "Parameter.Color" });
@@ -293,12 +304,12 @@ int main(int argc, char* argv[])
 	repl_table.insert({ "alpha", "Parameter.Alpha" });
 	repl_table.insert({ "menu_id", "Parameter.MenuIdentifier" });
 	repl_table.insert({ "text_flags", "Parameter.TextFlags" });
-	repl_table.insert({ "mesh_name_string", "Parameter.String" });
+	repl_table.insert({ "mesh_name_string", "Parameter.StringRegister" });
 	repl_table.insert({ "party_flags", "Parameter.PartyFlags" });
 	repl_table.insert({ "menu_flags", "Parameter.MenuFlags" });
 	repl_table.insert({ "tooltip_type", "Parameter.ToolTip" });
 	repl_table.insert({ "skill_no", "Parameter.SkillIdentifier" });
-	repl_table.insert({ "func_name", "Parameter.String" });
+	repl_table.insert({ "func_name", "Parameter.StringRegister" });
 	repl_table.insert({ "script_id", "Parameter.ScriptIdentifier" });
 	repl_table.insert({ "script_no", "Parameter.ScriptIdentifier" });
 	repl_table.insert({ "item_no", "Parameter.ItemIdentifier" });
@@ -311,8 +322,32 @@ int main(int argc, char* argv[])
 	repl_table.insert({ "menu_no", "Parameter.MenuIdentifier" });
 	repl_table.insert({ "fp_register", "Parameter.FloatRegister" });
 	repl_table.insert({ "scene_flags", "Parameter.SceneFlags" });
-	repl_table.insert({ "outer_terrain_mesh_name", "Parameter.String" });
+	repl_table.insert({ "outer_terrain_mesh_name", "Parameter.StringRegister" });
 	repl_table.insert({ "troop_flags", "Parameter.TroopFlags" });
+	repl_table.insert({ "sound_no", "Parameter.SoundIdentifier" });
+	repl_table.insert({ "site_no", "Parameter.SceneIdentifier" });
+	repl_table.insert({ "skin_no", "Parameter.SkinIdentifier" });
+	repl_table.insert({ "trigger_id", "Parameter.TriggerId" });
+	repl_table.insert({ "set_dialog_state", "Parameter.DialogState" });
+	repl_table.insert({ "dialog_state", "Parameter.DialogState" });
+	repl_table.insert({ "file_name", "Parameter.StringRegister" });
+	repl_table.insert({ "string_1", "Parameter.StringRegister" });
+	repl_table.insert({ "string_regex", "Parameter.StringRegister" });
+	repl_table.insert({ "string_2", "Parameter.StringRegister" });
+	repl_table.insert({ "skeleton_model_name", "Parameter.StringRegister" });
+	repl_table.insert({ "body_meta_mesh", "Parameter.BodyMetaMesh" });
+	repl_table.insert({ "sortMode", "Parameter.SortMode" });
+	repl_table.insert({ "color", "Parameter.Color" });
+	repl_table.insert({ "file", "Parameter.StringRegister" });
+	repl_table.insert({ "path_from_module_directory", "Parameter.StringRegister" });
+	repl_table.insert({ "url", "Parameter.StringRegister" });
+	repl_table.insert({ "attack_direction", "Parameter.AttackDirection" });
+	repl_table.insert({ "anticheat_option_no", "Parameter.AntiCheatOption" });
+	repl_table.insert({ "anticheat_stat_no", "Parameter.AntiCheatStatistic" });
+	
+	repl_table.insert({ "bone_no", "Parameter.None" }); // we cannot detect horse or human
+	repl_table.insert({ "hand_no", "Parameter.None" }); // idk
+	
 
 	std::vector<Operator> out;
 
@@ -329,7 +364,7 @@ int main(int argc, char* argv[])
 		if (is_command(a, operand, opcode))
 		{
 			size_t l = b.find('(');
-			size_t r = b.rfind(')');
+			size_t r = l == std::string::npos ? std::string::npos : b.find(')', l); //size_t r = b.rfind(')');
 			std::vector<std::string> params;
 			if (r == std::string::npos || l == std::string::npos) goto noparams;
 			
@@ -352,13 +387,13 @@ int main(int argc, char* argv[])
 		else
 		{
 			int v = read_version(b);
-			if (v > needed_version) out.pop_back();
+			if (needed_version > 0 && v > needed_version) out.pop_back();
 		}
 	}
 
 	for (auto &t : out)
 	{
-		fout << "                " << "new Operator(\"" << t.Name << "\", " << t.OpCode << params_vector_to_str(t.Params) << ")," << std::endl;
+		fout << "        " << "new(\"" << t.Name << "\", " << t.OpCode << params_vector_to_str(t.Params) << ")," << std::endl;
 	}
 
 	fin.close();
